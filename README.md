@@ -77,11 +77,11 @@ token_uri = "https://oauth2.googleapis.com/token"
 auth_provider_x509_cert_url = "https://www.googleapis.com/oauth2/v1/certs"
 client_x509_cert_url = "YOUR_CERT_URL"
 
-[players.Lukas]
+[players.Name]
 pin = "1111"
 is_admin = true
 
-[players.Brenden]
+[players.Name]
 pin = "2222"
 is_admin = false
 ```
