@@ -82,18 +82,7 @@ def render_night_control() -> None:
                 const TOTAL_SEC = 10800;
                 let timerId = null;
                 let announced = {};
-                let audioCtx = null;
                 let isMuted = localStorage.getItem("poker_clock_muted") === "true";
-
-                function getAudioContext() {
-                    if (!audioCtx) {
-                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                        if (AudioCtx) {
-                            audioCtx = new AudioCtx();
-                        }
-                    }
-                    return audioCtx;
-                }
 
                 function updateMuteBtn() {
                     document.getElementById("mute-btn").innerText = isMuted ? "🔇 Muted" : "🔊 Sound On";
@@ -104,8 +93,56 @@ def render_night_control() -> None:
                     localStorage.setItem("poker_clock_muted", String(isMuted));
                     updateMuteBtn();
                     if (!isMuted) {
-                        playTone([660], 0.16);
+                        playTone([660, 880], 0.14);
                     }
+                }
+
+                function buildWavBlobUrl(freqs, noteDur) {
+                    const sampleRate = 22050;
+                    const step = 0.16;
+                    const totalDur = (freqs.length - 1) * step + noteDur + 0.04;
+                    const totalSamples = Math.floor(sampleRate * totalDur);
+                    const dataSize = totalSamples * 2;
+                    const buffer = new ArrayBuffer(44 + dataSize);
+                    const view = new DataView(buffer);
+
+                    function writeStr(offset, str) {
+                        for (let i = 0; i < str.length; i++) {
+                            view.setUint8(offset + i, str.charCodeAt(i));
+                        }
+                    }
+
+                    writeStr(0, "RIFF");
+                    view.setUint32(4, 36 + dataSize, true);
+                    writeStr(8, "WAVE");
+                    writeStr(12, "fmt ");
+                    view.setUint32(16, 16, true);
+                    view.setUint16(20, 1, true);
+                    view.setUint16(22, 1, true);
+                    view.setUint32(24, sampleRate, true);
+                    view.setUint32(28, sampleRate * 2, true);
+                    view.setUint16(32, 2, true);
+                    view.setUint16(34, 16, true);
+                    writeStr(36, "data");
+                    view.setUint32(40, dataSize, true);
+
+                    for (let s = 0; s < totalSamples; s++) {
+                        const t = s / sampleRate;
+                        let sampleVal = 0.0;
+                        for (let n = 0; n < freqs.length; n++) {
+                            const localT = t - n * step;
+                            if (localT >= 0 && localT <= noteDur) {
+                                const env = Math.pow(1.0 - localT / noteDur, 1.5);
+                                const wave = Math.sin(2 * Math.PI * freqs[n] * localT) + 0.3 * Math.sin(4 * Math.PI * freqs[n] * localT);
+                                sampleVal += wave * 0.42 * env;
+                            }
+                        }
+                        const clamped = Math.max(-1, Math.min(1, sampleVal));
+                        view.setInt16(44 + s * 2, Math.floor(clamped * 32767), true);
+                    }
+
+                    const blob = new Blob([buffer], { type: "audio/wav" });
+                    return URL.createObjectURL(blob);
                 }
 
                 function playTone(freqs, dur = 0.25) {
@@ -114,41 +151,27 @@ def render_night_control() -> None:
                     setTimeout(() => shell.classList.remove("flash-active"), 3500);
                     if (isMuted) return;
                     try {
-                        const ctx = getAudioContext();
-                        if (!ctx) return;
-                        if (ctx.state === "suspended") {
-                            ctx.resume();
-                        }
-                        const now = ctx.currentTime;
-                        freqs.forEach((f, i) => {
-                            const osc = ctx.createOscillator();
-                            const gain = ctx.createGain();
-                            osc.type = "triangle";
-                            osc.frequency.setValueAtTime(f, now);
-                            const start = now + i * 0.16;
-                            gain.gain.setValueAtTime(0.35, start);
-                            gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-                            osc.connect(gain);
-                            gain.connect(ctx.destination);
-                            osc.start(start);
-                            osc.stop(start + dur);
-                        });
+                        const url = buildWavBlobUrl(freqs, dur);
+                        const audio = new Audio(url);
+                        audio.volume = 1.0;
+                        audio.onended = () => URL.revokeObjectURL(url);
+                        audio.play().catch((err) => console.warn("HTML5 audio blocked:", err));
                     } catch (e) {
                         console.warn("Clock audio error:", e);
                     }
                 }
 
                 function playFx(type) {
-                    if (type === "bomb") playTone([440, 660, 880], 0.35);
-                    if (type === "rebuy") playTone([520, 390], 0.4);
-                    if (type === "bounty") playTone([587, 784, 1046], 0.3);
-                    if (type === "orbit") playTone([880, 880, 660], 0.45);
+                    if (type === "bomb") playTone([440, 660, 880], 0.32);
+                    if (type === "rebuy") playTone([520, 390], 0.38);
+                    if (type === "bounty") playTone([587, 784, 1046], 0.28);
+                    if (type === "orbit") playTone([880, 880, 660], 0.40);
                 }
 
                 function triggerAlert(key, freqs) {
                     if (announced[key]) return;
                     announced[key] = true;
-                    playTone(freqs, 0.45);
+                    playTone(freqs, 0.40);
                 }
 
                 function getElapsed() {
@@ -206,10 +229,6 @@ def render_night_control() -> None:
                 }
 
                 function startClock() {
-                    const ctx = getAudioContext();
-                    if (ctx && ctx.state === "suspended") {
-                        ctx.resume();
-                    }
                     if (localStorage.getItem("poker_clock_running") !== "true") {
                         localStorage.setItem("poker_clock_running", "true");
                         localStorage.setItem("poker_clock_start_ts", String(Date.now()));
