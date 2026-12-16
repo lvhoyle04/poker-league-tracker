@@ -130,15 +130,21 @@ PWA_AND_NEON_CSS = """
         text-align: center;
         margin-bottom: 8px;
     }
-    /* Neon Poker Felt Table & Animations */
+    /* Neon Poker Felt Table & Directional Chip Animations */
     @keyframes potPulse {
         0% { box-shadow: 0 0 12px rgba(0, 245, 212, 0.35); transform: scale(1); }
         50% { box-shadow: 0 0 26px rgba(244, 114, 182, 0.65); transform: scale(1.03); }
         100% { box-shadow: 0 0 12px rgba(0, 245, 212, 0.35); transform: scale(1); }
     }
-    @keyframes chipSlideIn {
-        0% { opacity: 0.2; transform: translateY(8px); }
-        100% { opacity: 1; transform: translateY(0px); }
+    @keyframes chipSlideToPot {
+        0% { opacity: 0; transform: translateY(-10px) scale(0.85); }
+        60% { opacity: 1; transform: translateY(4px) scale(1.06); }
+        100% { opacity: 1; transform: translateY(0px) scale(1); }
+    }
+    @keyframes winnerScoop {
+        0% { box-shadow: 0 0 8px rgba(251, 191, 36, 0.4); transform: translateY(6px); }
+        50% { box-shadow: 0 0 28px rgba(251, 191, 36, 0.95); transform: translateY(-3px); }
+        100% { box-shadow: 0 0 16px rgba(251, 191, 36, 0.7); transform: translateY(0px); }
     }
     .poker-room-wrap {
         background: linear-gradient(180deg, rgba(11, 17, 32, 0.96) 0%, rgba(7, 11, 20, 0.98) 100%);
@@ -174,7 +180,6 @@ PWA_AND_NEON_CSS = """
         border-radius: 12px;
         padding: 9px 10px;
         text-align: center;
-        animation: chipSlideIn 0.35s ease-out;
     }
     .seat-pod-active {
         background: rgba(15, 23, 42, 0.98);
@@ -183,6 +188,14 @@ PWA_AND_NEON_CSS = """
         border-radius: 12px;
         padding: 9px 10px;
         text-align: center;
+    }
+    .seat-pod-winner {
+        background: linear-gradient(180deg, rgba(30, 27, 75, 0.96), rgba(15, 23, 42, 0.98));
+        border: 2px solid #FBBF24;
+        border-radius: 12px;
+        padding: 9px 10px;
+        text-align: center;
+        animation: winnerScoop 1.4s ease-out forwards;
     }
     .seat-pod-folded {
         background: rgba(15, 23, 42, 0.45);
@@ -212,6 +225,30 @@ PWA_AND_NEON_CSS = """
         border-radius: 999px;
         padding: 1px 8px;
         margin-top: 4px;
+    }
+    .chip-flight-tag {
+        display: inline-block;
+        background: rgba(0, 245, 212, 0.18);
+        border: 1px solid #00F5D4;
+        color: #00F5D4;
+        font-size: 0.71rem;
+        font-weight: 800;
+        border-radius: 999px;
+        padding: 2px 8px;
+        margin-top: 4px;
+        animation: chipSlideToPot 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .winner-chip-tag {
+        display: inline-block;
+        background: rgba(251, 191, 36, 0.22);
+        border: 1px solid #FBBF24;
+        color: #FBBF24;
+        font-size: 0.74rem;
+        font-weight: 900;
+        border-radius: 999px;
+        padding: 2px 9px;
+        margin-top: 4px;
+        animation: winnerScoop 0.8s ease-out forwards;
     }
     .coach-card {
         background: rgba(15, 23, 42, 0.92);
@@ -313,7 +350,6 @@ def render_chip_svg(fill: str, ring: str, text_color: str, label: str, sublabel:
 
 
 def render_pot_chip_stack_svg(pot_amount: float) -> str:
-    """Renders compact color-coded SVG chips matching league denominations ($5, $1, $0.25, $0.05)."""
     rem = round(max(0.0, pot_amount), 2)
     chips = []
     for val, fill, ring in [(5.00, "#1E293B", "#00F5D4"), (1.00, "#10B981", "#6EE7B7"), (0.25, "#2563EB", "#93C5FD"), (0.05, "#EF4444", "#FCA5A5")]:
@@ -375,13 +411,20 @@ def render_playing_cards_html(cards: list, hidden: bool = False, empty_slots: in
 
 
 def render_neon_poker_table_html(hand: dict, seats: list) -> str:
-    """Renders the 6-max Neon Felt Table with seat pods, active turn glow, chip stacks, and 5 board slots."""
+    """Renders the 6-max Neon Felt Table with directional chip-flight badges and winner pot scoop highlights."""
     in_hand_map = {p["seat_idx"]: p for p in hand["players"]}
     turn_seat_idx = -1
     if not hand["finished"] and hand["players"]:
         cur_p = hand["players"][hand["turn_pos"] % len(hand["players"])]
         if not cur_p["folded"] and not cur_p["all_in"]:
             turn_seat_idx = cur_p["seat_idx"]
+
+    mover_totals = {}
+    for s_i, amt in hand.get("recent_movers", []):
+        mover_totals[s_i] = round(mover_totals.get(s_i, 0.0) + float(amt), 2)
+
+    winner_seats = set(hand.get("winner_seats", []))
+    winner_payout = float(hand.get("winner_payout", hand["pot"]))
 
     bot_pods = []
     for seat_idx in range(1, 6):
@@ -395,20 +438,44 @@ def render_neon_poker_table_html(hand: dict, seats: list) -> str:
                 f'<div style="font-size:0.8rem;color:#F472B6;">$0.00</div></div>'
             )
         elif bp:
+            is_winner = hand["finished"] and (seat_idx in winner_seats)
             is_turn = (seat_idx == turn_seat_idx)
-            pod_cls = "seat-pod-folded" if bp["folded"] else ("seat-pod-active" if is_turn else "seat-pod")
+            if is_winner:
+                pod_cls = "seat-pod-winner"
+            elif bp["folded"]:
+                pod_cls = "seat-pod-folded"
+            elif is_turn:
+                pod_cls = "seat-pod-active"
+            else:
+                pod_cls = "seat-pod"
+
             show_cards = hand["finished"] and not bp["folded"]
             cards_mini = render_playing_cards_html(bp["hole"], hidden=not show_cards)
-            bet_pill = f'<div class="bet-chip-tag">In Street: ${bp["bet"]:.2f}</div>' if bp["bet"] > 0 else ""
+
+            if is_winner:
+                motion_tag = f'<div class="winner-chip-tag">🏆 +${winner_payout:.2f} SCOOPED</div>'
+            elif not hand["finished"] and mover_totals.get(seat_idx, 0.0) > 0:
+                motion_tag = f'<div class="chip-flight-tag">🪙 +${mover_totals[seat_idx]:.2f} ➔ POT</div>'
+            elif bp["bet"] > 0:
+                motion_tag = f'<div class="bet-chip-tag">In Street: ${bp["bet"]:.2f}</div>'
+            else:
+                motion_tag = ""
+
             bot_pods.append(
                 f'<div class="{pod_cls}">'
                 f'<div style="font-size:0.68rem;color:#38BDF8;font-weight:700;"><span class="pos-puck">{bp["pos"]}</span>{bp["style"]}</div>'
                 f'<div style="font-size:0.92rem;font-weight:800;color:#F8FAFC;margin-top:2px;">{bp["name"]}</div>'
                 f'<div style="font-size:0.84rem;color:#00F5D4;font-weight:700;margin-bottom:5px;">${seat_obj["stack"]:.2f} ({int(round(seat_obj["stack"]/0.10))} BB)</div>'
-                f'{cards_mini}{bet_pill}'
+                f'{cards_mini}{motion_tag}'
                 f'<div style="font-size:0.75rem;color:#FBBF24;margin-top:5px;font-weight:700;">{bp["last_action"]}</div>'
                 f'</div>'
             )
+
+    hero_motion_banner = ""
+    if hand["finished"] and (0 in winner_seats):
+        hero_motion_banner = f'<div class="winner-chip-tag" style="margin-bottom:8px;">🏆 POT SCOOPED TO YOUR STACK: +${winner_payout:.2f}</div><br>'
+    elif not hand["finished"] and mover_totals.get(0, 0.0) > 0:
+        hero_motion_banner = f'<div class="chip-flight-tag" style="margin-bottom:8px;">🪙 YOUR CHIPS TO POT: +${mover_totals[0]:.2f}</div><br>'
 
     pot_chips_svg = render_pot_chip_stack_svg(hand["pot"])
     board_slots_html = render_playing_cards_html(hand["board"], hidden=False, empty_slots=5)
@@ -423,7 +490,8 @@ def render_neon_poker_table_html(hand: dict, seats: list) -> str:
         f'{hand["street"]} • CURRENT BET: ${hand["current_bet"]:.2f}</div>'
         f'<div class="pot-pill">{pot_chips_svg}'
         f'<div style="text-align:left;"><div style="font-size:0.66rem;color:#94A3B8;text-transform:uppercase;">CENTER POT</div>'
-        f'<div style="font-size:1.35rem;font-weight:900;color:#F8FAFC;">${hand["pot"]:.2f} <span style="font-size:0.85rem;color:#00F5D4;">({hand["pot"]/0.10:.1f} BB)</span></div></div></div>'
+        f'<div style="font-size:1.35rem;font-weight:900;color:#F8FAFC;">${hand["pot"]:.2f} <span style="font-size:0.85rem;color:#00F5D4;">({hand["pot"]/0.10:.1f} BB)</span></div></div></div><br>'
+        f'{hero_motion_banner}'
         f'{board_slots_html}'
         f'<div style="font-size:0.78rem;color:#CBD5E1;margin-top:10px;background:rgba(5,8,15,0.55);display:inline-block;padding:4px 12px;border-radius:999px;">{last_log}</div>'
         f'</div></div>'
