@@ -82,15 +82,30 @@ def render_night_control() -> None:
                 const TOTAL_SEC = 10800;
                 let timerId = null;
                 let announced = {};
+                let audioCtx = null;
                 let isMuted = localStorage.getItem("poker_clock_muted") === "true";
+
+                function getAudioContext() {
+                    if (!audioCtx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            audioCtx = new AudioCtx();
+                        }
+                    }
+                    return audioCtx;
+                }
 
                 function updateMuteBtn() {
                     document.getElementById("mute-btn").innerText = isMuted ? "🔇 Muted" : "🔊 Sound On";
                 }
+
                 function toggleMute() {
                     isMuted = !isMuted;
                     localStorage.setItem("poker_clock_muted", String(isMuted));
                     updateMuteBtn();
+                    if (!isMuted) {
+                        playTone([660], 0.16);
+                    }
                 }
 
                 function playTone(freqs, dur = 0.25) {
@@ -99,20 +114,28 @@ def render_night_control() -> None:
                     setTimeout(() => shell.classList.remove("flash-active"), 3500);
                     if (isMuted) return;
                     try {
-                        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                        const ctx = getAudioContext();
+                        if (!ctx) return;
+                        if (ctx.state === "suspended") {
+                            ctx.resume();
+                        }
+                        const now = ctx.currentTime;
                         freqs.forEach((f, i) => {
                             const osc = ctx.createOscillator();
                             const gain = ctx.createGain();
                             osc.type = "triangle";
-                            osc.frequency.value = f;
+                            osc.frequency.setValueAtTime(f, now);
+                            const start = now + i * 0.16;
+                            gain.gain.setValueAtTime(0.35, start);
+                            gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
                             osc.connect(gain);
                             gain.connect(ctx.destination);
-                            const start = ctx.currentTime + i * 0.16;
                             osc.start(start);
-                            gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
                             osc.stop(start + dur);
                         });
-                    } catch (e) {}
+                    } catch (e) {
+                        console.warn("Clock audio error:", e);
+                    }
                 }
 
                 function playFx(type) {
@@ -183,6 +206,10 @@ def render_night_control() -> None:
                 }
 
                 function startClock() {
+                    const ctx = getAudioContext();
+                    if (ctx && ctx.state === "suspended") {
+                        ctx.resume();
+                    }
                     if (localStorage.getItem("poker_clock_running") !== "true") {
                         localStorage.setItem("poker_clock_running", "true");
                         localStorage.setItem("poker_clock_start_ts", String(Date.now()));
