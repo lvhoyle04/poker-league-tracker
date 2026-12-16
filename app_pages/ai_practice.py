@@ -1,5 +1,6 @@
 import pandas as pd
 import streamlit as st
+from state_manager import reset_ai_session_state
 from league_data import fmt_signed_usd, append_chat_row, load_chat
 from ui_visuals import (
     render_playing_cards_html,
@@ -23,7 +24,7 @@ from ai_engine import (
 
 @st.fragment
 def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_df: pd.DataFrame) -> None:
-    cfg_c1, cfg_c2, cfg_c3, cfg_c4, cfg_c5 = st.columns([1.45, 1.45, 0.85, 0.95, 1.0])
+    cfg_c1, cfg_c2, cfg_c3, cfg_c4, cfg_c5, cfg_c6 = st.columns([1.35, 1.35, 0.8, 0.85, 0.9, 0.95])
     preset_choice = cfg_c1.selectbox(
         "AI Lineup",
         ["League Clones (Real Roster)", "🎯 Leak-Targeted Pool", "Mixed League Table", "Casual Home Game", "Balanced 6-Max", "Shark Tank"],
@@ -43,18 +44,28 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
     ):
         init_ai_trainer_state(preset_choice, user, stats_df, scenario_choice, user_ai_df)
 
-    if cfg_c3.button("New Session", use_container_width=True):
+    if cfg_c3.button("New Session", use_container_width=True, help="Reset stack and deal Hand #1 immediately"):
         init_ai_trainer_state(preset_choice, user, stats_df, scenario_choice, user_ai_df)
         start_new_sim_hand()
         st.rerun(scope="fragment")
 
     hand = st.session_state.sim_hand
+    hs = st.session_state.sim_hero_stats
+
+    if cfg_c4.button(
+        "End / Discard",
+        use_container_width=True,
+        disabled=(hand is None and hs["hands"] == 0),
+        help="Cancel and end the current practice session immediately without saving to your Player Locker",
+    ):
+        reset_ai_session_state()
+        st.rerun(scope="fragment")
+
     deal_lbl = "Start & Deal 🃏" if not hand else ("Next Hand ▶️" if hand["finished"] else "Re-Deal")
-    if cfg_c4.button(deal_lbl, type="primary", use_container_width=True, disabled=bool(st.session_state.get("sim_game_over"))):
+    if cfg_c5.button(deal_lbl, type="primary", use_container_width=True, disabled=bool(st.session_state.get("sim_game_over"))):
         start_new_sim_hand()
         st.rerun(scope="fragment")
 
-    hs = st.session_state.sim_hero_stats
     hero_seat = st.session_state.sim_seats[0]
     start_stk = st.session_state.get("sim_start_stack", 10.00)
     surviving_bots = sum(1 for s in st.session_state.sim_seats[1:] if s["stack"] >= 0.05)
@@ -67,7 +78,7 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
 
     can_cash_out = hs["hands"] >= 1 and not st.session_state.get("sim_session_saved", False)
     cashout_btn_lbl = "💾 Save Log" if st.session_state.get("sim_game_over") else "💵 Cash Out Now"
-    if cfg_c5.button(
+    if cfg_c6.button(
         cashout_btn_lbl,
         use_container_width=True,
         disabled=not can_cash_out,
@@ -98,7 +109,7 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
         st.warning(st.session_state.sim_game_over)
 
     if not hand:
-        st.info("Click **Start & Deal 🃏** above to sit at the 6-max Neon Felt table. You can cash out and leave at any time.")
+        st.info("Click **Start & Deal 🃏** above to sit at the 6-max Neon Felt table. Use **💵 Cash Out Now** to log your session or **End / Discard** to exit without saving.")
     else:
         st.markdown(render_neon_poker_table_html(hand, st.session_state.sim_seats), unsafe_allow_html=True)
 
@@ -253,7 +264,7 @@ def render_ai_practice() -> None:
     # ------------------------------------------
     with ai_tabs[0]:
         st.subheader("🤖 Solo 6-Max AI Practice Studio ($0.05 / $0.10)")
-        st.caption("Instant-response Neon Felt 6-max table with League Clones, Leak-Targeted Pools, Scenario Drills, directional chip animations, and instant Early Cash-Out.")
+        st.caption("Instant-response Neon Felt 6-max table with League Clones, Leak-Targeted Pools, Scenario Drills, instant Early Cash-Out, and discard controls.")
 
         _render_ai_table_fragment(conn, user, stats_df, user_ai_df)
 
