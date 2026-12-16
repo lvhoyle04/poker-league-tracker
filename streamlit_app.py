@@ -1933,7 +1933,7 @@ with tabs[2]:
                     max_total_bet = round(hero_stack + hero_p["bet"], 2)
                     min_total_bet = round(min(max_total_bet, max(0.10, hand["current_bet"] + 0.10)), 2)
 
-                    st.markdown(f"**Your Turn** — Stack: `${hero_stack:.2f}` \vert{} To Call: `${to_call:.2f}`")
+                    st.markdown(f"**Your Turn** — Stack: `${hero_stack:.2f}` | To Call: `${to_call:.2f}`")
 
                     # RDR2-style exact bet slider ($0.05 increments)
                     custom_bet = min_total_bet
