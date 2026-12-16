@@ -1,1 +1,359 @@
+import pandas as pd
+import streamlit as st
+from league_data import fmt_signed_usd, append_chat_row, load_chat
+from ui_visuals import (
+    render_playing_cards_html,
+    render_neon_poker_table_html,
+    build_starting_hand_matrix_html,
+    build_ai_career_chart,
+)
+from ai_engine import (
+    HAND_RANK_NAMES,
+    eval_best_hand,
+    estimate_equity_mc,
+    is_72_offsuit,
+    generate_ai_coaching_report,
+    init_ai_trainer_state,
+    build_ai_cashout_payload,
+    start_new_sim_hand,
+    apply_player_action,
+    advance_sim_until_hero_or_end,
+)
 
+
+def render_ai_practice() -> None:
+    ctx = st.session_state["_ctx"]
+    conn = ctx["conn"]
+    user = ctx["user"]
+    stats_df = ctx["stats_df"]
+    ai_sessions_df = ctx["ai_sessions_df"]
+
+    user_ai_df = ai_sessions_df[ai_sessions_df["Player"] == user].copy() if not ai_sessions_df.empty else pd.DataFrame()
+
+    ai_tabs = st.tabs([
+        "🃏 Neon Felt 6-Max AI Table & Coach",
+        "🧮 Hold'em Odds & 13×13 Ranges",
+    ])
+
+    # ------------------------------------------
+    # SUB-TAB 1: NEON FELT 6-MAX AI STUDIO + EARLY CASH-OUT + COACH
+    # ------------------------------------------
+    with ai_tabs[0]:
+        st.subheader("🤖 Solo 6-Max AI Practice Studio ($0.05 / $0.10)")
+        st.caption("Neon felt 6-max table with League Clones, Leak-Targeted Pools, Scenario Drills, full hand runouts after folding, instant Early Cash-Out, and career leak coaching.")
+
+        cfg_c1, cfg_c2, cfg_c3, cfg_c4, cfg_c5 = st.columns([1.45, 1.45, 0.85, 0.95, 1.0])
+        preset_choice = cfg_c1.selectbox(
+            "AI Lineup",
+            ["League Clones (Real Roster)", "🎯 Leak-Targeted Pool", "Mixed League Table", "Casual Home Game", "Balanced 6-Max", "Shark Tank"],
+            key="ai_preset_select",
+        )
+        scenario_choice = cfg_c2.selectbox(
+            "Practice Mode / Drill",
+            ["Standard 6-Max Cash", "💣 Hourly Bomb Pot Drill", "🎯 7-2 Bounty Bluff Challenge", "⚡ 20 BB Short-Stack Drill"],
+            key="ai_scenario_select",
+        )
+
+        if (
+            st.session_state.get("sim_seats") is None
+            or st.session_state.get("sim_preset") != preset_choice
+            or st.session_state.get("sim_scenario") != scenario_choice
+            or "cbet_opp" not in (st.session_state.get("sim_hero_stats") or {})
+        ):
+            init_ai_trainer_state(preset_choice, user, stats_df, scenario_choice, user_ai_df)
+
+        if cfg_c3.button("New Session", use_container_width=True):
+            init_ai_trainer_state(preset_choice, user, stats_df, scenario_choice, user_ai_df)
+            start_new_sim_hand()
+            st.rerun()
+
+        hand = st.session_state.sim_hand
+        deal_lbl = "Start & Deal 🃏" if not hand else ("Next Hand ▶️" if hand["finished"] else "Re-Deal")
+        if cfg_c4.button(deal_lbl, type="primary", use_container_width=True, disabled=bool(st.session_state.get("sim_game_over"))):
+            start_new_sim_hand()
+            st.rerun()
+
+        hs = st.session_state.sim_hero_stats
+        hero_seat = st.session_state.sim_seats[0]
+        start_stk = st.session_state.get("sim_start_stack", 10.00)
+        surviving_bots = sum(1 for s in st.session_state.sim_seats[1:] if s["stack"] >= 0.05)
+        vpip_pct = round(hs["vpip"] / hs["hands"] * 100.0, 1) if hs["hands"] else 0.0
+        pfr_pct = round(hs["pfr"] / hs["hands"] * 100.0, 1) if hs["hands"] else 0.0
+        cbet_pct = round(hs["cbet_made"] / hs["cbet_opp"] * 100.0, 1) if hs["cbet_opp"] else 0.0
+        wtsd_pct = round(hs["wtsd"] / hs["saw_flop"] * 100.0, 1) if hs["saw_flop"] else 0.0
+        wsd_pct = round(hs["wsd_won"] / hs["wtsd"] * 100.0, 1) if hs["wtsd"] else 0.0
+        session_net = round(hero_seat["stack"] - start_stk, 2)
+
+        can_cash_out = hs["hands"] >= 1 and not st.session_state.get("sim_session_saved", False)
+        cashout_btn_lbl = "💾 Save Log" if st.session_state.get("sim_game_over") else "💵 Cash Out Now"
+        if cfg_c5.button(
+            cashout_btn_lbl,
+            use_container_width=True,
+            disabled=not can_cash_out,
+            help="Leave the table early at any time, lock in your current stack & stats, and save to your Player Locker",
+        ):
+            outcome_lbl = (
+                "Cleared Table"
+                if surviving_bots == 0
+                else ("Busted Out" if hero_seat["stack"] < 0.05 else "Early Cash-Out")
+            )
+            net_val, log_msg = build_ai_cashout_payload(user, preset_choice, scenario_choice, outcome_lbl)
+            existing_chat = load_chat(conn)
+            append_chat_row(conn, existing_chat, user, log_msg)
+            st.session_state.sim_session_saved = True
+            st.session_state.sim_game_over = (
+                f"💵 CASHED OUT ({outcome_lbl}) with ${hero_seat['stack']:.2f} ({fmt_signed_usd(net_val)}) "
+                f"after {hs['hands']} hands! Logged to your Player Locker."
+            )
+            st.rerun()
+
+        m_s1, m_s2, m_s3, m_s4 = st.columns(4)
+        m_s1.markdown(f'<div class="hud-card"><div class="hud-label">Practice Stack ({surviving_bots} Opponents Left)</div><div class="hud-val">${hero_seat["stack"]:.2f} ({fmt_signed_usd(session_net)})</div></div>', unsafe_allow_html=True)
+        m_s2.markdown(f'<div class="hud-card"><div class="hud-label">Hands Played / Won</div><div class="hud-val-white">{hs["hands"]} / {hs["won"]}</div></div>', unsafe_allow_html=True)
+        m_s3.markdown(f'<div class="hud-card"><div class="hud-label">VPIP / PFR (Target 24% / 19%)</div><div class="hud-val">{vpip_pct}% / {pfr_pct}%</div></div>', unsafe_allow_html=True)
+        m_s4.markdown(f'<div class="hud-card"><div class="hud-label">C-Bet / WTSD / Won SD</div><div class="hud-val-white">{cbet_pct}% / {wtsd_pct}% / {wsd_pct}%</div></div>', unsafe_allow_html=True)
+
+        if st.session_state.get("sim_game_over"):
+            st.warning(st.session_state.sim_game_over)
+
+        if not hand:
+            st.info("Click **Start & Deal 🃏** above to sit at the 6-max Neon Felt table. You can cash out and leave at any time.")
+        else:
+            # Render the 6-Max Neon Felt Table + Seat Pods + Chip Stacks + Board Slots
+            st.markdown(render_neon_poker_table_html(hand, st.session_state.sim_seats), unsafe_allow_html=True)
+
+            if hand["finished"]:
+                st.success(hand["result_banner"])
+                if hand.get("hero_grades"):
+                    grades_html = "<br>".join(hand["hero_grades"])
+                    st.markdown(f'<div class="grade-card"><div class="hud-label">📋 HAND DECISION REPORT CARD</div><div style="font-size:0.9rem;color:#E2E8F0;margin-top:4px;">{grades_html}</div></div>', unsafe_allow_html=True)
+                if not st.session_state.get("sim_game_over"):
+                    if st.button("Deal Next Hand ▶️", type="primary", use_container_width=True, key="next_hand_bottom"):
+                        start_new_sim_hand()
+                        st.rerun()
+
+            hero_p = next((p for p in hand["players"] if p["is_hero"]), None)
+            if hero_p:
+                h_left, h_right = st.columns([1, 1.55])
+                with h_left:
+                    bounty_tag = " 🎯 (7-2 BOUNTY HAND!)" if is_72_offsuit(hero_p["hole"]) else ""
+                    fold_tag = " [FOLDED — WATCHING RUNOUT]" if hero_p["folded"] else ""
+                    st.markdown(f"**Your Seat ({hero_p['pos']}){bounty_tag}{fold_tag}**")
+                    st.markdown(render_playing_cards_html(hero_p["hole"], hidden=False), unsafe_allow_html=True)
+
+                with h_right:
+                    if not hand["finished"] and not hero_p["folded"] and not hero_p["all_in"]:
+                        to_call = round(max(0.0, hand["current_bet"] - hero_p["bet"]), 2)
+                        hero_stack = st.session_state.sim_seats[0]["stack"]
+                        max_total_bet = round(hero_stack + hero_p["bet"], 2)
+                        min_total_bet = round(min(max_total_bet, max(0.10, hand["current_bet"] + 0.10)), 2)
+
+                        st.markdown(f"**Your Action** — Stack: `${hero_stack:.2f}` • To Call: `${to_call:.2f}`")
+
+                        slider_key = f"bet_slider_{st.session_state.sim_hand_num}_{hand['street']}_{len(hand['log'])}"
+                        if hero_stack > to_call and max_total_bet > min_total_bet:
+                            qb1, qb2, qb3 = st.columns(3)
+                            half_pot_val = round(min(max_total_bet, max(min_total_bet, hand["current_bet"] + hand["pot"] * 0.50)), 2)
+                            three_q_val = round(min(max_total_bet, max(min_total_bet, hand["current_bet"] + hand["pot"] * 0.75)), 2)
+                            full_pot_val = round(min(max_total_bet, max(min_total_bet, hand["current_bet"] + hand["pot"])), 2)
+
+                            if qb1.button(f"½ Pot (${half_pot_val:.2f})", use_container_width=True):
+                                st.session_state[slider_key] = float(half_pot_val)
+                            if qb2.button(f"¾ Pot (${three_q_val:.2f})", use_container_width=True):
+                                st.session_state[slider_key] = float(three_q_val)
+                            if qb3.button(f"Pot (${full_pot_val:.2f})", use_container_width=True):
+                                st.session_state[slider_key] = float(full_pot_val)
+
+                            default_slider_val = float(round(min(max_total_bet, max(min_total_bet, hand["pot"] * 0.65)), 2))
+                            custom_bet = st.slider(
+                                "Exact Total Bet / Raise Amount ($)",
+                                min_value=float(min_total_bet),
+                                max_value=float(max_total_bet),
+                                value=default_slider_val,
+                                step=0.05,
+                                format="$%.2f",
+                                key=slider_key,
+                            )
+                        else:
+                            custom_bet = min_total_bet
+
+                        act_c1, act_c2, act_c3, act_c4 = st.columns(4)
+                        if act_c1.button("Fold", use_container_width=True):
+                            apply_player_action(hand, hand["turn_pos"] % len(hand["players"]), "fold")
+                            hand["turn_pos"] = (hand["turn_pos"] + 1) % len(hand["players"])
+                            advance_sim_until_hero_or_end()
+                            st.rerun()
+
+                        call_lbl = "Check" if to_call == 0 else f"Call ${min(hero_stack, to_call):.2f}"
+                        if act_c2.button(call_lbl, type="primary", use_container_width=True):
+                            if to_call > 0 and hand["street"] == "Preflop" and not hand["hero_vpip_logged"]:
+                                st.session_state.sim_hero_stats["vpip"] += 1
+                                hand["hero_vpip_logged"] = True
+                            act_type = "check" if to_call == 0 else "call"
+                            apply_player_action(hand, hand["turn_pos"] % len(hand["players"]), act_type)
+                            hand["turn_pos"] = (hand["turn_pos"] + 1) % len(hand["players"])
+                            advance_sim_until_hero_or_end()
+                            st.rerun()
+
+                        bet_verb = "Bet" if to_call == 0 else "Raise to"
+                        if act_c3.button(f"{bet_verb} ${custom_bet:.2f}", use_container_width=True, disabled=hero_stack <= to_call):
+                            if hand["street"] == "Preflop":
+                                if not hand["hero_vpip_logged"]:
+                                    st.session_state.sim_hero_stats["vpip"] += 1
+                                    hand["hero_vpip_logged"] = True
+                                if not hand["hero_pfr_logged"]:
+                                    st.session_state.sim_hero_stats["pfr"] += 1
+                                    hand["hero_pfr_logged"] = True
+                                hand["hero_was_pfr"] = True
+                            apply_player_action(hand, hand["turn_pos"] % len(hand["players"]), "raise", custom_bet)
+                            hand["turn_pos"] = (hand["turn_pos"] + 1) % len(hand["players"])
+                            advance_sim_until_hero_or_end()
+                            st.rerun()
+
+                        if act_c4.button(f"All-In ${max_total_bet:.2f}", use_container_width=True, disabled=hero_stack <= 0):
+                            if hand["street"] == "Preflop":
+                                if not hand["hero_vpip_logged"]:
+                                    st.session_state.sim_hero_stats["vpip"] += 1
+                                    hand["hero_vpip_logged"] = True
+                                if not hand["hero_pfr_logged"]:
+                                    st.session_state.sim_hero_stats["pfr"] += 1
+                                    hand["hero_pfr_logged"] = True
+                                hand["hero_was_pfr"] = True
+                            apply_player_action(hand, hand["turn_pos"] % len(hand["players"]), "raise", max_total_bet)
+                            hand["turn_pos"] = (hand["turn_pos"] + 1) % len(hand["players"])
+                            advance_sim_until_hero_or_end()
+                            st.rerun()
+
+                    with st.expander("🎓 Live Hand Equity & Pot-Odds Advisor", expanded=False):
+                        opp_in = sum(1 for p in hand["players"] if not p["folded"] and not p["is_hero"])
+                        hero_eq = estimate_equity_mc(hero_p["hole"], hand["board"], num_opponents=opp_in, trials=200) * 100.0
+                        to_call_c = round(max(0.0, hand["current_bet"] - hero_p["bet"]), 2)
+                        req_eq_c = (to_call_c / (hand["pot"] + to_call_c) * 100.0) if to_call_c > 0 else 0.0
+                        cur_rank_name = HAND_RANK_NAMES[eval_best_hand(hero_p["hole"] + hand["board"])[0]] if len(hand["board"]) >= 3 else "Preflop Hole Cards"
+                        st.markdown(f"""
+- **Current Made Hand:** {cur_rank_name}
+- **Estimated Win Equity (vs. {opp_in} active):** `{hero_eq:.1f}%`
+- **Required Pot Odds to Call:** `{req_eq_c:.1f}%`
+- **Advisor Verdict:** {"+EV Continue / Value Bet" if hero_eq >= req_eq_c else "Caution: Equity trails pot odds unless semi-bluffing."}
+                        """)
+
+            with st.expander("📜 Live Hand Action Log (Includes Post-Fold Runouts)", expanded=False):
+                for entry in hand["log"][-14:]:
+                    st.caption(entry)
+
+        # Career Practice Logs, Positional Splits & AI Leak Coach
+        st.markdown("---")
+        st.subheader(f"📈 {user}'s Career AI Practice Logs, Positional Stats & Leak Coach")
+        log_scope = st.radio("View Logs For", [f"My Profile ({user})", "All League Players"], horizontal=True)
+        view_ai_df = user_ai_df if log_scope.startswith("My Profile") else ai_sessions_df.copy()
+
+        pos_dict = hs.get("pos_net", {})
+        if any(abs(v) > 0.001 for v in pos_dict.values()):
+            st.markdown("##### Current Session Net P/L by Table Position")
+            p_cols = st.columns(6)
+            for idx, pos_lbl in enumerate(["BTN", "CO", "HJ", "UTG", "SB", "BB"]):
+                val = pos_dict.get(pos_lbl, 0.0)
+                p_cols[idx].metric(pos_lbl, fmt_signed_usd(val))
+
+        st.markdown("##### 🧠 Personalized AI Leak Finder & Strategy Advice")
+        for tip in generate_ai_coaching_report(user_ai_df):
+            st.markdown(f'<div class="coach-card">{tip}</div>', unsafe_allow_html=True)
+
+        if view_ai_df.empty:
+            st.info("No saved AI practice sessions yet. Play a few hands above and click **💵 Cash Out Now** to log your run!")
+        else:
+            tot_s = len(view_ai_df)
+            tot_h = int(view_ai_df["Hands"].sum())
+            tot_n = float(view_ai_df["Net ($)"].sum())
+            avg_vpip = round((view_ai_df["VPIP %"] * view_ai_df["Hands"]).sum() / max(1, tot_h), 1)
+            avg_pfr = round((view_ai_df["PFR %"] * view_ai_df["Hands"]).sum() / max(1, tot_h), 1)
+            avg_cbet = round((view_ai_df["Flop C-Bet %"] * view_ai_df["Hands"]).sum() / max(1, tot_h), 1)
+
+            s1, s2, s3, s4 = st.columns(4)
+            s1.metric("Saved Sessions / Hands", f"{tot_s} / {tot_h}")
+            s2.metric("Practice Net P/L", fmt_signed_usd(tot_n), delta=f"{(tot_n / 0.10) / max(1, tot_h / 100.0):+.1f} BB/100")
+            s3.metric("Career VPIP / PFR", f"{avg_vpip}% / {avg_pfr}%")
+            s4.metric("Career Flop C-Bet %", f"{avg_cbet}%")
+
+            fig_ai = build_ai_career_chart(view_ai_df)
+            if fig_ai is not None:
+                st.plotly_chart(fig_ai, use_container_width=True)
+
+            st.dataframe(view_ai_df.iloc[::-1], use_container_width=True, hide_index=True)
+
+    # ------------------------------------------
+    # SUB-TAB 2: HOLD'EM ODDS & 13x13 STARTING HAND MATRIX
+    # ------------------------------------------
+    with ai_tabs[1]:
+        st.subheader("Interactive Outs & Pot-Odds Calculator")
+        c_left, c_right = st.columns([1.1, 1])
+
+        with c_left:
+            street = st.radio("Current Street", ["Flop (2 cards to come)", "Turn (1 card to come)"], horizontal=True)
+            outs = st.slider("Number of Outs", min_value=1, max_value=20, value=9)
+            pot_size = st.number_input("Current Pot Size ($)", min_value=0.05, value=2.50, step=0.25, format="%.2f")
+            call_amt = st.number_input("Bet Amount to Call ($)", min_value=0.05, value=0.75, step=0.25, format="%.2f")
+
+        with c_right:
+            if street.startswith("Flop"):
+                unseen = 47
+                miss_prob = ((unseen - outs) / unseen) * ((unseen - 1 - outs) / (unseen - 1))
+                hit_pct = (1.0 - miss_prob) * 100.0
+                note = f"Rule of 4 shortcut: ~{outs * 4}% (Exact Flop→River: {hit_pct:.1f}%)"
+            else:
+                unseen = 46
+                hit_pct = (outs / unseen) * 100.0
+                note = f"Rule of 2 shortcut: ~{outs * 2}% (Exact Turn→River: {hit_pct:.1f}%)"
+
+            req_equity = (call_amt / (pot_size + call_amt)) * 100.0
+            pot_odds_ratio = pot_size / call_amt
+            is_plus_ev = hit_pct >= req_equity
+            v_color = "#00F5D4" if is_plus_ev else "#F472B6"
+            v_text = "+EV CALL (Mathematically Profitable)" if is_plus_ev else "-EV FOLD (Insufficient Pot Odds)"
+
+            st.markdown(f"""
+            <div class="hud-card" style="border-color:{v_color};">
+                <div class="hud-label">EQUITY VS. POT ODDS VERDICT</div>
+                <div style="font-size:1.2rem;font-weight:800;color:{v_color};margin-bottom:8px;">{v_text}</div>
+                <div style="font-size:0.95rem;color:#E2E8F0;">
+- <b>Your Hand Equity:</b> {hit_pct:.1f}%<br>
+- <b>Required Equity to Call:</b> {req_equity:.1f}% ({pot_odds_ratio:.1f} : 1 pot odds)<br>
+- <b>Quick Table Math:</b> {note}
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("---")
+        st.markdown("#### 6-Max Starting Hand Matrix (s = Suited, o = Offsuit)")
+        st.caption("Cyan = Premium Open/3-Bet • Blue = Strong Open/Call • Slate = Playable/Position • Pink = 7-2 Offsuit ($0.25/player Bounty Hand)")
+        st.markdown(build_starting_hand_matrix_html(), unsafe_allow_html=True)
+
+        st.markdown("---")
+        col_t1, col_t2 = st.columns(2)
+        with col_t1:
+            st.markdown("#### Common Hold'em Draw Cheat Sheet")
+            draws_df = pd.DataFrame([
+                {"Draw Type": "Flush Draw", "Outs": 9, "Flop → River": "35.0%", "Turn → River": "19.6%"},
+                {"Draw Type": "Open-Ended Straight", "Outs": 8, "Flop → River": "31.5%", "Turn → River": "17.4%"},
+                {"Draw Type": "Two Overcards", "Outs": 6, "Flop → River": "24.1%", "Turn → River": "13.0%"},
+                {"Draw Type": "Gutshot (Inside) Straight", "Outs": 4, "Flop → River": "16.5%", "Turn → River": "8.7%"},
+                {"Draw Type": "Pocket Pair → Set", "Outs": 2, "Flop → River": "8.4%", "Turn → River": "4.3%"},
+                {"Draw Type": "Set → Full House / Quads", "Outs": "7 / 10", "Flop → River": "27.8%", "Turn → River": "21.7%"},
+            ])
+            st.dataframe(draws_df, use_container_width=True, hide_index=True)
+
+        with col_t2:
+            st.markdown("#### Official 7-Card Hand Rankings & River Probabilities")
+            rankings_df = pd.DataFrame([
+                {"Rank": "1. Royal Flush", "7-Card Combos": "4,324", "River Prob.": "0.0032%"},
+                {"Rank": "2. Straight Flush", "7-Card Combos": "37,260", "River Prob.": "0.0279%"},
+                {"Rank": "3. Four of a Kind", "7-Card Combos": "224,848", "River Prob.": "0.168%"},
+                {"Rank": "4. Full House", "7-Card Combos": "3,473,184", "River Prob.": "2.60%"},
+                {"Rank": "5. Flush", "7-Card Combos": "4,047,644", "River Prob.": "3.03%"},
+                {"Rank": "6. Straight", "7-Card Combos": "6,180,020", "River Prob.": "4.62%"},
+                {"Rank": "7. Three of a Kind", "7-Card Combos": "6,461,620", "River Prob.": "4.83%"},
+                {"Rank": "8. Two Pair", "7-Card Combos": "31,433,400", "River Prob.": "23.5%"},
+                {"Rank": "9. One Pair", "7-Card Combos": "58,627,800", "River Prob.": "43.8%"},
+                {"Rank": "10. High Card", "7-Card Combos": "23,294,460", "River Prob.": "17.4%"},
+            ])
+            st.dataframe(rankings_df, use_container_width=True, hide_index=True)
