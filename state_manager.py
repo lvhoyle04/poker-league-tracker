@@ -27,7 +27,11 @@ def ensure_state(roster: list) -> None:
 
 
 def reset_ai_session_state() -> None:
-    """Resets active AI practice hand flags without touching user auth or live table tools."""
+    """Cancels/ends the active AI practice session cleanly without logging to Sheets."""
+    st.session_state.sim_seats = None
+    st.session_state.sim_dealer_idx = 0
+    st.session_state.sim_hand_num = 0
+    st.session_state.sim_hero_stats = None
     st.session_state.sim_hand = None
     st.session_state.sim_game_over = ""
     st.session_state.sim_session_saved = False
