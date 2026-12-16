@@ -8,7 +8,6 @@ from streamlit_gsheets import GSheetsConnection
 
 try:
     import plotly.graph_objects as go
-    import plotly.express as px
     HAS_PLOTLY = True
 except ImportError:
     HAS_PLOTLY = False
@@ -118,6 +117,14 @@ PWA_AND_NEON_CSS = """
         text-align: center;
         font-size: 0.85rem;
     }
+    .menu-banner {
+        background: rgba(15, 23, 42, 0.92);
+        border-left: 4px solid #38BDF8;
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin: 8px 0;
+        font-size: 0.9rem;
+    }
     .hof-card {
         background: linear-gradient(135deg, rgba(17, 24, 39, 0.94), rgba(30, 27, 75, 0.88));
         border: 1px solid rgba(251, 191, 36, 0.45);
@@ -184,6 +191,7 @@ CHARTER_URL = "https://docs.google.com/document/d/1R8M-vG02UV5Y5ZSwczSabpP0HGThG
 STARTING_BANKROLL = 100.00
 STARTING_ELO = 1500.0
 BUYIN_AMOUNT = 10.00
+AVG_BIG_BLIND = 0.25  # Blended average BB across $0.10 / $0.20 / $0.50 levels
 BAILOUT_AMOUNT = 50.00
 BAILOUT_PENALTY_RATE = 0.25
 SESSION_HOURS = 3.0
@@ -320,15 +328,17 @@ def load_chat() -> pd.DataFrame:
 
 
 def parse_chat_metadata(chat_df: pd.DataFrame):
-    """Extracts 7-2 bounties, latest RSVPs, active Bailouts, Prop Bets, and Hall of Fame entries."""
+    """Extracts 7-2 bounties, RSVPs, Bailouts, Prop Bets, Hall of Fame, Live Rebuys, and Host Menu."""
     bounties = {p: 0 for p in ROSTER}
     rsvps = {p: "Pending" for p in ROSTER}
     bailouts = {p: False for p in ROSTER}
+    live_rebuys = {p: 0 for p in ROSTER}
     props = {}
     hof_entries = []
+    latest_menu = "No menu posted yet for the upcoming session."
 
     if chat_df.empty:
-        return bounties, rsvps, bailouts, [], []
+        return bounties, rsvps, bailouts, [], [], live_rebuys, latest_menu
 
     for idx, row in chat_df.iterrows():
         msg = str(row.get("Message", ""))
@@ -357,6 +367,14 @@ def parse_chat_metadata(chat_df: pd.DataFrame):
                 rsvps[sender] = "🔴 Out"
             elif "MAYBE" in msg:
                 rsvps[sender] = "🟡 Maybe"
+        elif msg.startswith("[MENU]"):
+            latest_menu = f"{sender} ({ts}): {msg.replace('[MENU]', '').strip()}"
+        elif msg.startswith("[REBUY_LIVE]"):
+            for p in ROSTER:
+                if f"Player={p}" in msg:
+                    live_rebuys[p] = min(1, live_rebuys[p] + 1)
+        elif msg.startswith("[REBUY_RESET]"):
+            live_rebuys = {p: 0 for p in ROSTER}
         elif "[BAILOUT_GRANTED]" in msg:
             for p in ROSTER:
                 if f"Player: {p}" in msg:
@@ -366,7 +384,6 @@ def parse_chat_metadata(chat_df: pd.DataFrame):
                 if f"Player: {p}" in msg:
                     bailouts[p] = False
         elif msg.startswith("[PROP_OPEN]"):
-            # Format: [PROP_OPEN] ID=P1 | A=Lukas | B=Wes | Stake=5.00 | Terms=...
             try:
                 parts = dict(item.split("=", 1) for item in msg.replace("[PROP_OPEN]", "").strip().split(" | ") if "=" in item)
                 pid = parts.get("ID", f"P{idx}")
@@ -391,11 +408,10 @@ def parse_chat_metadata(chat_df: pd.DataFrame):
             except Exception:
                 pass
 
-    return bounties, rsvps, bailouts, list(props.values()), hof_entries
+    return bounties, rsvps, bailouts, list(props.values()), hof_entries, live_rebuys, latest_menu
 
 
 def compute_elo_ratings(ledger: pd.DataFrame) -> dict:
-    """Computes pairwise multi-player Elo ratings across all logged sessions."""
     elos = {p: STARTING_ELO for p in ROSTER}
     if ledger.empty:
         return elos
@@ -420,7 +436,6 @@ def compute_elo_ratings(ledger: pd.DataFrame) -> dict:
                     s1 = 0.0
                 else:
                     s1 = 0.5
-                # Scale slightly by margin of victory (capped at 1.5x)
                 margin_mult = min(1.5, 1.0 + abs(nets[p1] - nets[p2]) / 40.0)
                 shift = (k_factor / (n - 1)) * margin_mult * (s1 - e1)
                 deltas[p1] += shift
@@ -430,8 +445,24 @@ def compute_elo_ratings(ledger: pd.DataFrame) -> dict:
     return {p: round(v, 0) for p, v in elos.items()}
 
 
+def compute_king_of_hill_counts(ledger: pd.DataFrame) -> dict:
+    """Counts how many post-session snapshots each player held the #1 overall bankroll."""
+    king_counts = {p: 0 for p in ROSTER}
+    if ledger.empty:
+        return king_counts
+    sessions = list(dict.fromkeys(ledger["Session"].tolist()))
+    running = {p: STARTING_BANKROLL for p in ROSTER}
+    for s in sessions:
+        s_df = ledger[ledger["Session"] == s]
+        for _, r in s_df.iterrows():
+            if r["Player"] in running:
+                running[r["Player"]] += float(r["Net"])
+        leader = max(running.items(), key=lambda x: x[1])[0]
+        king_counts[leader] += 1
+    return king_counts
+
+
 def compute_previous_ranks(ledger: pd.DataFrame, bailouts: dict) -> dict:
-    """Computes each player's rank prior to the most recently logged session for stock-ticker deltas."""
     if ledger.empty or ledger["Session"].nunique() < 2:
         return {p: None for p in ROSTER}
     last_session = ledger["Session"].iloc[-1]
@@ -450,16 +481,72 @@ def compute_previous_ranks(ledger: pd.DataFrame, bailouts: dict) -> dict:
     return {row["Player"]: idx + 1 for idx, row in prev_df.iterrows()}
 
 
+def run_monte_carlo_title_sim(stats_df: pd.DataFrame, rem_games: int, trials: int = 5000) -> pd.DataFrame:
+    """Simulates remaining games zero-sum across all 6 players to compute Title %, Top 2 %, and Wooden Spoon %."""
+    rng = random.Random(42)
+    players = stats_df["Player"].tolist()
+    cur_br = dict(zip(stats_df["Player"], stats_df["_bankroll_num"]))
+    cur_games = dict(zip(stats_df["Player"], stats_df["_games_num"]))
+    cur_best = dict(zip(stats_df["Player"], stats_df["_best_num"]))
+    cur_reb = dict(zip(stats_df["Player"], stats_df["_rebuys_num"]))
+    means = dict(zip(stats_df["Player"], stats_df["Avg Net ($)"]))
+    sds = {p: max(float(s), 8.5) for p, s in zip(stats_df["Player"], stats_df["_std_num"])}
+
+    wins = {p: 0 for p in players}
+    top2 = {p: 0 for p in players}
+    spoon = {p: 0 for p in players}
+
+    for _ in range(trials):
+        sim_br = cur_br.copy()
+        sim_g = cur_games.copy()
+        sim_b = cur_best.copy()
+
+        for _g in range(rem_games):
+            raw_draws = {p: rng.gauss(means[p], sds[p]) for p in players}
+            mean_shift = sum(raw_draws.values()) / len(players)
+            for p in players:
+                net_g = raw_draws[p] - mean_shift
+                sim_br[p] += net_g
+                sim_g[p] += 1
+                if net_g > sim_b[p]:
+                    sim_b[p] = net_g
+
+        # Rank all 6 for Wooden Spoon (6th place overall)
+        all_ranked = sorted(players, key=lambda p: (sim_br[p], sim_b[p], -cur_reb[p]), reverse=True)
+        spoon[all_ranked[-1]] += 1
+
+        # Filter 4-of-6 eligible players for Championship & Top 2
+        eligible = [p for p in all_ranked if sim_g[p] >= MIN_ELIGIBLE_GAMES]
+        if not eligible:
+            eligible = all_ranked
+        wins[eligible[0]] += 1
+        for p in eligible[:2]:
+            top2[p] += 1
+
+    out = []
+    for p in players:
+        out.append({
+            "Player": p,
+            "Title Win %": round(wins[p] / trials * 100.0, 1),
+            "Top 2 Finish %": round(top2[p] / trials * 100.0, 1),
+            "Wooden Spoon (6th) %": round(spoon[p] / trials * 100.0, 1),
+        })
+    return pd.DataFrame(out).sort_values(by=["Title Win %", "Top 2 Finish %"], ascending=[False, False]).reset_index(drop=True)
+
+
 def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: dict, season_filter: str = "Season 1") -> pd.DataFrame:
     df_filtered = ledger.copy()
     if not df_filtered.empty and season_filter != "All-Time Career":
         df_filtered = df_filtered[~df_filtered["Session"].astype(str).str.startswith("S2")]
 
-    total_logged_sessions = int(df_filtered["Session"].nunique()) if not df_filtered.empty else 0
+    sessions_ordered = list(dict.fromkeys(df_filtered["Session"].tolist())) if not df_filtered.empty else []
+    total_logged_sessions = len(sessions_ordered)
     remaining_season_games = max(0, TOTAL_SEASON_GAMES - total_logged_sessions)
     elo_map = compute_elo_ratings(df_filtered)
+    king_map = compute_king_of_hill_counts(df_filtered)
     prev_ranks = compute_previous_ranks(df_filtered, bailouts)
-    last_session = df_filtered["Session"].iloc[-1] if not df_filtered.empty else None
+    last_session = sessions_ordered[-1] if sessions_ordered else None
+    late_sessions = set(sessions_ordered[3:])  # Sessions 4, 5, 6
 
     rows = []
     for p in ROSTER:
@@ -473,6 +560,10 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
         if last_session and not p_df.empty:
             last_night_net = float(p_df[p_df["Session"] == last_session]["Net"].sum())
 
+        # Late-Season Clutch Avg (Games 4-6)
+        late_df = p_df[p_df["Session"].isin(late_sessions)] if not p_df.empty else pd.DataFrame()
+        clutch_avg = round(float(late_df["Net"].mean()), 2) if len(late_df) > 0 else 0.0
+
         has_bailout = bailouts.get(p, False)
         loan_injection = BAILOUT_AMOUNT if has_bailout else 0.0
         raw_bankroll = STARTING_BANKROLL + loan_injection + net_pl
@@ -480,6 +571,7 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
 
         roi = (net_pl / total_buyins * 100.0) if total_buyins > 0 else 0.0
         hourly_rate = (net_pl / (games_played * SESSION_HOURS)) if games_played > 0 else 0.0
+        bb_net = round(net_pl / AVG_BIG_BLIND, 1)
         win_sessions = int((p_df["Net"] > 0).sum()) if games_played else 0
         win_pct = (win_sessions / games_played * 100.0) if games_played > 0 else 0.0
         best_night = float(p_df["Net"].max()) if games_played else 0.0
@@ -537,8 +629,10 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
             "Bankroll ($)": effective_bankroll,
             "Raw BR ($)": round(raw_bankroll, 2),
             "Net P/L ($)": round(net_pl, 2),
+            "BB Net": bb_net,
             "Last Night": f"{last_night_net:+.2f}" if total_logged_sessions > 0 else "—",
             "Elo": int(elo_map.get(p, STARTING_ELO)),
+            "King Sessions": king_map.get(p, 0),
             "Games": f"{games_played}/{TOTAL_SEASON_GAMES}",
             "ROI (%)": round(roi, 1),
             "$/Hr": round(hourly_rate, 2),
@@ -547,6 +641,7 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
             "Sharpe": round(sharpe_score, 2),
             "Max DD ($)": round(max_dd, 2),
             "Survival %": round(survival_pct, 0),
+            "Clutch Avg ($)": clutch_avg,
             "Best Night ($)": round(best_night, 2),
             "Worst Night ($)": round(worst_night, 2),
             "Volatility (σ)": round(std_dev, 2),
@@ -572,7 +667,6 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
     stats_df.index = stats_df.index + 1
     stats_df.index.name = "Rank"
 
-    # Stock-Ticker Rank Move Column
     moves_col = []
     for idx, r in stats_df.iterrows():
         prev_r = prev_ranks.get(r["Player"])
@@ -588,7 +682,6 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
                 moves_col.append("— 0")
     stats_df["Move"] = moves_col
 
-    # Dynamic Badges
     max_bounties = stats_df["7-2 Bounties"].max()
     max_std = stats_df["_std_num"].max()
     min_std = stats_df[stats_df["_games_num"] > 1]["_std_num"].min() if (stats_df["_games_num"] > 1).any() else -1
@@ -625,7 +718,7 @@ if "authenticated_user" not in st.session_state:
 
 if not st.session_state.authenticated_user:
     st.markdown('<div class="neon-title">♠️ SEASON 1 POKER LEAGUE HUD</div>', unsafe_allow_html=True)
-    st.markdown('<div class="neon-sub">Virtual Bankroll Ledger • Live Blind Clock • Econometric Analytics & Equity Engine</div>', unsafe_allow_html=True)
+    st.markdown('<div class="neon-sub">Virtual Bankroll Ledger • Live Blind Clock • Econometric & Monte Carlo Engine</div>', unsafe_allow_html=True)
 
     col1, col2, col3 = st.columns([1, 1.3, 1])
     with col2:
@@ -659,7 +752,7 @@ is_admin = st.session_state.is_admin
 
 ledger_df = load_ledger()
 chat_df = load_chat()
-bounty_map, rsvp_map, bailout_map, prop_list, hof_list = parse_chat_metadata(chat_df)
+bounty_map, rsvp_map, bailout_map, prop_list, hof_list, live_rebuys_map, latest_menu = parse_chat_metadata(chat_df)
 
 top_l, top_s, top_m, top_r = st.columns([3.0, 1.3, 1.1, 0.9])
 with top_s:
@@ -693,14 +786,14 @@ with k2:
     net_prefix = "+" if net_val > 0 else ""
     card_cls = "hud-card" if net_val >= 0 else "hud-card-pink"
     val_cls = "hud-val" if net_val >= 0 else "hud-val-pink"
-    st.markdown(f'<div class="{card_cls}"><div class="hud-label">Season Net P/L • Elo {user_row["Elo"]}</div><div class="{val_cls}">{net_prefix}${net_val:.2f}</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="{card_cls}"><div class="hud-label">Season Net P/L • Elo {user_row["Elo"]}</div><div class="{val_cls}">{net_prefix}${net_val:.2f} ({user_row["BB Net"]:+.0f} BB)</div></div>', unsafe_allow_html=True)
 with k3:
     st.markdown(f'<div class="hud-card"><div class="hud-label">Current Rank ({user_row["Move"]})</div><div class="hud-val-white">#{user_rank} of 6</div></div>', unsafe_allow_html=True)
 with k4:
     st.markdown(f'<div class="hud-card"><div class="hud-label">Trophy Eligibility</div><div class="hud-val-white">{user_row["Games"]} ({user_row["Eligibility"]})</div></div>', unsafe_allow_html=True)
 
-# Next Game RSVP Quorum Bar
-with st.expander("📅 Next Game RSVP & Quorum Check-In", expanded=False):
+# Next Game RSVP Quorum & Host Menu Board
+with st.expander("📅 Next Game RSVP Quorum & Host Hospitality Menu", expanded=False):
     r_cols = st.columns(6)
     for idx, p in enumerate(ROSTER):
         with r_cols[idx]:
@@ -717,6 +810,14 @@ with st.expander("📅 Next Game RSVP & Quorum Check-In", expanded=False):
     if b_out.button("🔴 Check In: OUT", use_container_width=True):
         new_r = pd.DataFrame([{"Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"), "Player": user, "Message": "[RSVP] 🔴 OUT for next session"}])
         conn.update(worksheet="Chat", data=pd.concat([chat_df, new_r], ignore_index=True))
+        st.rerun()
+
+    st.markdown(f'<div class="menu-banner">🍽️ <b>Upcoming Host Menu & Drinks:</b> {latest_menu}</div>', unsafe_allow_html=True)
+    m_c1, m_c2 = st.columns([4, 1])
+    menu_input = m_c1.text_input("Update Menu / Food Notes", placeholder="e.g., Hosting Friday 7 PM — Burgers & wings provided, BYOB!", label_visibility="collapsed")
+    if m_c2.button("Post Menu", use_container_width=True) and menu_input.strip():
+        new_m = pd.DataFrame([{"Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"), "Player": user, "Message": f"[MENU] {menu_input.strip()}"}])
+        conn.update(worksheet="Chat", data=pd.concat([chat_df, new_m], ignore_index=True))
         st.rerun()
 
 # ==========================================
@@ -743,9 +844,9 @@ with tabs[0]:
     st.subheader(f"{season_view} Standings, Elo & Econometric Analytics")
     display_cols = [
         "Move", "Player", "Badges", "Bankroll ($)", "Last Night", "Net P/L ($)",
-        "Elo", "Games", "ROI (%)", "$/Hr", "Win %", "Profit Factor", "Sharpe",
-        "Max DD ($)", "Survival %", "Best Night ($)", "Volatility (σ)",
-        "Rebuys", "7-2 Bounties", "Eligibility"
+        "BB Net", "Elo", "King Sessions", "Games", "ROI (%)", "$/Hr", "Win %",
+        "Profit Factor", "Sharpe", "Max DD ($)", "Survival %", "Clutch Avg ($)",
+        "Best Night ($)", "Volatility (σ)", "Rebuys", "7-2 Bounties", "Eligibility"
     ]
     st.dataframe(stats_df[display_cols], use_container_width=True)
 
@@ -766,6 +867,12 @@ with tabs[0]:
         st.markdown(f'<div class="hud-card-purple"><div class="hud-label">🎢 The Action Man</div><div class="hud-val-white">{action_man["Player"]}</div><div style="font-size:0.8rem;color:#94A3B8;">{action_man["Rebuys"]} Rebuys • σ: ${action_man["Volatility (σ)"]:.2f}</div></div>', unsafe_allow_html=True)
     with aw4:
         st.markdown(f'<div class="hud-card-pink"><div class="hud-label">🥄 Wooden Spoon (6th)</div><div class="hud-val-pink">{wooden_spoon["Player"]}</div><div style="font-size:0.8rem;color:#94A3B8;">S2 Kickoff Snack Duty (${wooden_spoon["Bankroll ($)"]:.2f})</div></div>', unsafe_allow_html=True)
+
+    # Monte Carlo Championship Probabilities (5,000-Trial Zero-Sum Sim)
+    rem_games = max(0, TOTAL_SEASON_GAMES - int(ledger_df["Session"].nunique())) if not ledger_df.empty else TOTAL_SEASON_GAMES
+    st.markdown(f"#### 🎲 5,000-Trial Monte Carlo Championship Odds ({rem_games} Games Remaining)")
+    mc_df = run_monte_carlo_title_sim(stats_df, rem_games, trials=5000)
+    st.dataframe(mc_df, use_container_width=True, hide_index=True)
 
     st.markdown("#### Bankroll Progression & Statistical Projections")
     if ledger_df.empty:
@@ -810,7 +917,6 @@ with tabs[0]:
             )
             st.plotly_chart(fig, use_container_width=True)
 
-            # Deep Visual Analytics Sub-Tabs: Box Plot, Correlation Heatmap & Projection Cone
             v_col1, v_col2 = st.columns(2)
             with v_col1:
                 st.markdown("##### 📦 Session Swing Distribution (Box & Whisker)")
@@ -862,9 +968,7 @@ with tabs[0]:
                 else:
                     st.info("Log at least 2 sessions to unlock the 6×6 Rivalry Correlation Heatmap.")
 
-            # Bankroll Projection Cone & Risk-of-Ruin Table
             st.markdown("##### 📈 End-of-Season Projection Cone & Risk-of-Ruin Model")
-            rem_games = max(0, TOTAL_SEASON_GAMES - int(ledger_df["Session"].nunique()))
             proj_rows = []
             for _, r in stats_df.iterrows():
                 cur_br = r["_bankroll_num"]
@@ -895,7 +999,7 @@ with tabs[0]:
             st.dataframe(ledger_df, use_container_width=True, hide_index=True)
 
 # ------------------------------------------
-# TAB 2: LIVE TABLE TOOLS (CLOCK, SOUNDBOARD, SIDE POTS, SEATS)
+# TAB 2: LIVE TABLE TOOLS (CLOCK, REBUY BANKER, SIDE POTS, SEATS)
 # ------------------------------------------
 with tabs[1]:
     t_col1, t_col2 = st.columns([1.25, 1])
@@ -1085,6 +1189,28 @@ with tabs[1]:
             """,
             height=305,
         )
+
+        st.markdown("---")
+        st.subheader("🏧 Live In-Game Rebuy & Chip Case Banker")
+        st.caption("Log a $10.00 rebuy during the first 90 minutes (issue 1 Black + 5 Green or 2 Black from case). Auto-syncs to the end-of-night audit.")
+        active_rsvps = sum(1 for p in ROSTER if rsvp_map.get(p) != "🔴 Out")
+        live_reb_total = sum(live_rebuys_map.values())
+        expected_table_bank = (active_rsvps + live_reb_total) * BUYIN_AMOUNT
+        st.info(f"**Live Table Bank:** ${expected_table_bank:.2f} ({active_rsvps} players + {live_reb_total} live rebuys)")
+
+        rb_cols = st.columns(3)
+        for idx, p in enumerate(ROSTER):
+            with rb_cols[idx % 3]:
+                has_reb = live_rebuys_map.get(p, 0) >= 1
+                lbl = f"✅ {p} (1/1 Used)" if has_reb else f"+1 Rebuy: {p}"
+                if st.button(lbl, key=f"live_rb_{p}", disabled=has_reb, use_container_width=True):
+                    new_rb = pd.DataFrame([{
+                        "Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
+                        "Player": user,
+                        "Message": f"[REBUY_LIVE] Player={p} took $10.00 rebuy (Issue 1 Black + 5 Green)",
+                    }])
+                    conn.update(worksheet="Chat", data=pd.concat([chat_df, new_rb], ignore_index=True))
+                    st.rerun()
 
         st.markdown("---")
         st.subheader("⚖️ Multi-Way All-In Side-Pot Calculator")
@@ -1477,7 +1603,7 @@ with tabs[6]:
             sender = str(row.get("Player", ""))
             msg_body = str(row.get("Message", ""))
             badge = " 👑" if sender == chip_leader and not ledger_df.empty else ""
-            is_special = any(tag in msg_body for tag in ["[7-2 BOUNTY]", "[HIGHLIGHT]", "[HALL_OF_FAME]", "[PROP_", "[BAILOUT_"])
+            is_special = any(tag in msg_body for tag in ["[7-2 BOUNTY]", "[HIGHLIGHT]", "[HALL_OF_FAME]", "[PROP_", "[BAILOUT_", "[REBUY_", "[MENU]"])
             css_cls = "chat-bounty" if is_special else "chat-msg"
             st.markdown(f"""
             <div class="{css_cls}">
@@ -1487,12 +1613,12 @@ with tabs[6]:
             """, unsafe_allow_html=True)
 
 # ------------------------------------------
-# TAB 8: COMMISSIONER ADMIN, BAILOUTS & RECAP
+# TAB 8: COMMISSIONER ADMIN, ROLLBACK & RECAP
 # ------------------------------------------
 if is_admin:
     with tabs[7]:
         st.subheader("🛡️ End-of-Night Chip Audit & Session Logger")
-        st.caption("Enter each player's physical chip counts at cash-out. The audit engine verifies both dollar zero-sum balance and physical chip inventory before saving.")
+        st.caption("Rebuys logged live during the night auto-fill below. Enter each player's physical chip counts at cash-out.")
 
         m1, m2, m3, m4 = st.columns(4)
         next_sess_num = 1 if ledger_df.empty else int(ledger_df["Session"].nunique()) + 1
@@ -1518,10 +1644,11 @@ if is_admin:
 
         for p in ROSTER:
             default_in = False if rsvp_map.get(p) == "🔴 Out" else True
+            default_reb = int(live_rebuys_map.get(p, 0)) if default_in else 0
             cols = st.columns([1.3, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.1])
             cols[0].markdown(f"**{p}**")
             played = cols[1].checkbox("In", value=default_in, key=f"played_{p}", label_visibility="collapsed")
-            rebuys = cols[2].number_input("Reb", min_value=0, max_value=1, value=0, key=f"reb_{p}", label_visibility="collapsed", disabled=not played)
+            rebuys = cols[2].number_input("Reb", min_value=0, max_value=1, value=default_reb, key=f"reb_{p}", label_visibility="collapsed", disabled=not played)
             c_red = cols[3].number_input("R", min_value=0, max_value=200, value=30 if played else 0, key=f"r_{p}", label_visibility="collapsed", disabled=not played)
             c_blue = cols[4].number_input("B", min_value=0, max_value=150, value=22 if played else 0, key=f"b_{p}", label_visibility="collapsed", disabled=not played)
             c_green = cols[5].number_input("G", min_value=0, max_value=100, value=3 if played else 0, key=f"g_{p}", label_visibility="collapsed", disabled=not played)
@@ -1569,10 +1696,40 @@ if is_admin:
                 new_entries_df = pd.DataFrame(audit_rows)
                 combined_df = pd.concat([ledger_df, new_entries_df], ignore_index=True)
                 conn.update(worksheet="Ledger", data=combined_df)
+                # Reset live rebuy tracker for next session
+                if sum(live_rebuys_map.values()) > 0:
+                    reset_r = pd.DataFrame([{"Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"), "Player": user, "Message": "[REBUY_RESET] Live rebuy counters cleared after session commit"}])
+                    conn.update(worksheet="Chat", data=pd.concat([chat_df, reset_r], ignore_index=True))
                 st.success(f"Session {sess_num} saved! Refreshing standings...")
                 st.rerun()
         else:
             st.warning("Zero-sum check requires $0.00 variance (Total Buy-Ins == Total Cash-Outs) and all 6 White chips verified before committing.")
+
+        st.markdown("---")
+        st.subheader("⏪ Session Rollback & Delete Controls")
+        if ledger_df.empty:
+            st.caption("No recorded sessions in the ledger yet.")
+        else:
+            rb_c1, rb_c2 = st.columns(2)
+            with rb_c1:
+                last_sess_label = str(ledger_df["Session"].iloc[-1])
+                st.markdown(f"**Last Committed Session:** `{last_sess_label}`")
+                confirm_undo = st.checkbox(f"Confirm undo of '{last_sess_label}'", key="confirm_undo_last")
+                if st.button("Undo Last Committed Session", use_container_width=True, disabled=not confirm_undo):
+                    trimmed_df = ledger_df[ledger_df["Session"] != last_sess_label].reset_index(drop=True)
+                    conn.update(worksheet="Ledger", data=trimmed_df)
+                    st.success(f"Rolled back '{last_sess_label}'.")
+                    st.rerun()
+
+            with rb_c2:
+                unique_sessions = list(dict.fromkeys(ledger_df["Session"].astype(str).tolist()))
+                del_target = st.selectbox("Select Any Recorded Session to Delete", unique_sessions, key="del_sess_pick")
+                confirm_del = st.checkbox(f"Confirm permanent deletion of '{del_target}'", key="confirm_del_any")
+                if st.button("Delete Selected Session", use_container_width=True, disabled=not confirm_del):
+                    cleaned_df = ledger_df[ledger_df["Session"].astype(str) != del_target].reset_index(drop=True)
+                    conn.update(worksheet="Ledger", data=cleaned_df)
+                    st.success(f"Deleted '{del_target}' from Ledger.")
+                    st.rerun()
 
         st.markdown("---")
         ad_left, ad_right = st.columns(2)
