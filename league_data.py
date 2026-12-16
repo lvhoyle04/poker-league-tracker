@@ -111,6 +111,44 @@ def append_chat_row(conn, chat_df: pd.DataFrame, player: str, message: str) -> N
     conn.update(worksheet="Chat", data=pd.concat([chat_df, new_row], ignore_index=True))
 
 
+def delete_ai_session_row(conn, chat_df: pd.DataFrame, timestamp: str, player: str, hands: int, outcome: str) -> bool:
+    """Removes the first matching [AI_SESSION] row from Chat and syncs Google Sheets."""
+    if chat_df.empty:
+        return False
+    msg_col = chat_df["Message"].astype(str)
+    mask = (
+        (chat_df["Timestamp"].astype(str) == str(timestamp))
+        & msg_col.str.startswith("[AI_SESSION]")
+        & msg_col.str.contains(f"Player={player}", regex=False)
+        & msg_col.str.contains(f"Hands={int(hands)}", regex=False)
+        & msg_col.str.contains(f"Outcome={outcome}", regex=False)
+    )
+    matches = chat_df[mask]
+    if matches.empty:
+        return False
+    cleaned_df = chat_df.drop(index=matches.index[0]).reset_index(drop=True)
+    conn.update(worksheet="Chat", data=cleaned_df)
+    return True
+
+
+def delete_early_cashout_row(conn, chat_df: pd.DataFrame, timestamp: str, player: str) -> bool:
+    """Removes the first matching [EARLY_CASHOUT] row from Chat and syncs Google Sheets."""
+    if chat_df.empty:
+        return False
+    msg_col = chat_df["Message"].astype(str)
+    mask = (
+        (chat_df["Timestamp"].astype(str) == str(timestamp))
+        & msg_col.str.startswith("[EARLY_CASHOUT]")
+        & msg_col.str.contains(f"Player={player}", regex=False)
+    )
+    matches = chat_df[mask]
+    if matches.empty:
+        return False
+    cleaned_df = chat_df.drop(index=matches.index[0]).reset_index(drop=True)
+    conn.update(worksheet="Chat", data=cleaned_df)
+    return True
+
+
 def parse_chat_metadata(chat_df: pd.DataFrame):
     bounties = {p: 0 for p in ROSTER}
     rsvps = {p: "Pending" for p in ROSTER}
@@ -588,7 +626,6 @@ def compute_seat_telemetry(ledger: pd.DataFrame, seat_order: list) -> dict:
             "cursed_detail": "Pre-Season Baseline • First Out-of-Position Blind",
         }
 
-    # Aggregate performance by seat index (0..5) across logged sessions based on player order
     seat_nets = {i: 0.0 for i in range(6)}
     seat_rebuys = {i: 0 for i in range(6)}
     for idx, p in enumerate(seat_order[:6]):
