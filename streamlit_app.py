@@ -1,7 +1,7 @@
 import random
-import time
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from datetime import datetime
 from streamlit_gsheets import GSheetsConnection
 
@@ -95,21 +95,6 @@ NEON_CSS = """
         padding: 10px 12px;
         text-align: center;
         margin-bottom: 8px;
-    }
-    .clock-box {
-        background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.9));
-        border: 2px solid #00F5D4;
-        border-radius: 16px;
-        padding: 20px;
-        text-align: center;
-        box-shadow: 0 0 28px rgba(0, 245, 212, 0.18);
-    }
-    .clock-time {
-        font-size: 3.1rem;
-        font-weight: 900;
-        font-family: monospace;
-        color: #00F5D4;
-        letter-spacing: 0.06em;
     }
     .chat-msg {
         background: rgba(17, 24, 39, 0.9);
@@ -524,70 +509,130 @@ with tabs[0]:
 with tabs[1]:
     t_col1, t_col2 = st.columns([1.2, 1])
 
-    # 3-Hour Blind Clock
+    # 3-Hour Client-Side Live Blind Clock
     with t_col1:
         st.subheader("⏱️ 3-Hour Blind & Bomb-Pot Clock")
-        if "clock_running" not in st.session_state:
-            st.session_state.clock_running = False
-            st.session_state.clock_start_ts = None
-            st.session_state.clock_elapsed_paused = 0.0
+        components.html(
+            """
+            <div style="background:linear-gradient(135deg,#0F172A,#1E293B);border:2px solid #00F5D4;border-radius:16px;padding:20px;text-align:center;font-family:sans-serif;box-shadow:0 0 24px rgba(0,245,212,0.16);color:#E2E8F0;">
+                <div id="lvl-banner" style="font-size:0.82rem;font-weight:700;color:#38BDF8;letter-spacing:0.08em;text-transform:uppercase;">LEVEL 1 • HOUR 1 (100 BB DEEP)</div>
+                <div id="clock-display" style="font-size:3.1rem;font-weight:900;font-family:monospace;color:#00F5D4;letter-spacing:0.06em;margin:6px 0;">03:00:00</div>
+                <div id="blinds-txt" style="font-size:1.15rem;font-weight:800;color:#F8FAFC;">Blinds: $0.05 / $0.10 (1 Red / 2 Red)</div>
+                <div id="rebuy-txt" style="font-size:0.88rem;color:#F472B6;margin-top:6px;">🟢 Rebuy Window Open (90m left)</div>
+                <div style="margin-top:14px;display:flex;gap:8px;justify-content:center;">
+                    <button onclick="startClock()" style="background:#00F5D4;color:#05080F;border:none;border-radius:8px;padding:8px 16px;font-weight:800;cursor:pointer;">▶️ Start</button>
+                    <button onclick="pauseClock()" style="background:#1E293B;color:#E2E8F0;border:1px solid #475569;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;">⏸️ Pause</button>
+                    <button onclick="resetClock()" style="background:#1E293B;color:#F472B6;border:1px solid #F472B6;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;">⏹️ Reset</button>
+                </div>
+            </div>
+            <script>
+                const TOTAL_SEC = 10800; // 3 hours
+                let timerId = null;
+                let announced = {};
 
-        elapsed = st.session_state.clock_elapsed_paused
-        if st.session_state.clock_running and st.session_state.clock_start_ts:
-            elapsed += time.time() - st.session_state.clock_start_ts
+                function beep(freq = 880, duration = 0.35) {
+                    try {
+                        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                        const osc = ctx.createOscillator();
+                        const gain = ctx.createGain();
+                        osc.type = "sine";
+                        osc.frequency.value = freq;
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start();
+                        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+                        osc.stop(ctx.currentTime + duration);
+                    } catch (e) {}
+                }
 
-        total_sec = int(SESSION_HOURS * 3600)
-        rem_sec = max(0, total_sec - int(elapsed))
-        hrs = rem_sec // 3600
-        mins = (rem_sec % 3600) // 60
-        secs = rem_sec % 60
+                function getElapsed() {
+                    const running = localStorage.getItem("poker_clock_running") === "true";
+                    const pausedElapsed = parseFloat(localStorage.getItem("poker_clock_paused_elapsed") || "0");
+                    const startTs = parseFloat(localStorage.getItem("poker_clock_start_ts") || "0");
+                    if (running && startTs > 0) {
+                        return pausedElapsed + (Date.now() - startTs) / 1000.0;
+                    }
+                    return pausedElapsed;
+                }
 
-        elapsed_mins = elapsed / 60.0
-        if rem_sec == 0:
-            lvl_banner = "🚨 HARD STOP REACHED — FINISH HAND + 1 FULL ORBIT"
-            blinds_txt = "$0.25 / $0.50 (Final Orbit)"
-            rebuy_txt = "🔒 Rebuys Closed"
-        elif elapsed_mins < 60:
-            lvl_banner = "LEVEL 1 • HOUR 1 (100 BB DEEP)"
-            blinds_txt = "$0.05 / $0.10 (1 Red / 2 Red)"
-            rebuy_txt = f"🟢 Rebuy Window Open ({int(90 - elapsed_mins)}m left)"
-        elif elapsed_mins < 120:
-            lvl_banner = "LEVEL 2 • HOUR 2 (💣 $0.25 BOMB POT AT START)"
-            blinds_txt = "$0.10 / $0.20 (2 Red / 4 Red)"
-            rebuy_txt = f"🟢 Rebuy Window Open ({int(90 - elapsed_mins)}m left)" if elapsed_mins < 90 else "🔒 Rebuy Window Closed (90m Passed)"
-        else:
-            lvl_banner = "LEVEL 3 • HOUR 3 (💣 $0.25 BOMB POT + COLOR UP REDS)"
-            blinds_txt = "$0.25 / $0.50 (1 Blue / 2 Blue)"
-            rebuy_txt = "🔒 Rebuy Window Closed"
+                function render() {
+                    const elapsed = getElapsed();
+                    const rem = Math.max(0, TOTAL_SEC - Math.floor(elapsed));
+                    const hrs = String(Math.floor(rem / 3600)).padStart(2, "0");
+                    const mins = String(Math.floor((rem % 3600) / 60)).padStart(2, "0");
+                    const secs = String(rem % 60).padStart(2, "0");
+                    document.getElementById("clock-display").innerText = `${hrs}:${mins}:${secs}`;
 
-        st.markdown(f"""
-        <div class="clock-box">
-            <div style="font-size:0.85rem;font-weight:700;color:#38BDF8;letter-spacing:0.08em;">{lvl_banner}</div>
-            <div class="clock-time">{hrs:02d}:{mins:02d}:{secs:02d}</div>
-            <div style="font-size:1.15rem;font-weight:800;color:#F8FAFC;margin-top:4px;">Blinds: {blinds_txt}</div>
-            <div style="font-size:0.88rem;color:#F472B6;margin-top:6px;">{rebuy_txt}</div>
-        </div>
-        """, unsafe_allow_html=True)
+                    const elapsedMins = elapsed / 60.0;
+                    const banner = document.getElementById("lvl-banner");
+                    const blinds = document.getElementById("blinds-txt");
+                    const rebuy = document.getElementById("rebuy-txt");
 
-        b1, b2, b3, b4 = st.columns(4)
-        if b1.button("▶️ Start", use_container_width=True, type="primary"):
-            if not st.session_state.clock_running:
-                st.session_state.clock_running = True
-                st.session_state.clock_start_ts = time.time()
-                st.rerun()
-        if b2.button("⏸️ Pause", use_container_width=True):
-            if st.session_state.clock_running:
-                st.session_state.clock_elapsed_paused += time.time() - st.session_state.clock_start_ts
-                st.session_state.clock_running = False
-                st.session_state.clock_start_ts = None
-                st.rerun()
-        if b3.button("🔄 Refresh", use_container_width=True):
-            st.rerun()
-        if b4.button("⏹️ Reset", use_container_width=True):
-            st.session_state.clock_running = False
-            st.session_state.clock_start_ts = None
-            st.session_state.clock_elapsed_paused = 0.0
-            st.rerun()
+                    if (rem === 0) {
+                        banner.innerText = "🚨 HARD STOP REACHED — FINISH HAND + 1 FULL ORBIT";
+                        banner.style.color = "#F472B6";
+                        blinds.innerText = "Blinds: $0.25 / $0.50 (Final Orbit)";
+                        rebuy.innerText = "🔒 Rebuys Closed";
+                        if (!announced.end) { beep(660, 0.7); announced.end = true; }
+                    } else if (elapsedMins < 60) {
+                        banner.innerText = "LEVEL 1 • HOUR 1 (100 BB DEEP)";
+                        banner.style.color = "#38BDF8";
+                        blinds.innerText = "Blinds: $0.05 / $0.10 (1 Red / 2 Red)";
+                        rebuy.innerText = `🟢 Rebuy Window Open (${Math.ceil(90 - elapsedMins)}m left)`;
+                    } else if (elapsedMins < 120) {
+                        banner.innerText = "LEVEL 2 • HOUR 2 (💣 $0.25 BOMB POT AT START)";
+                        banner.style.color = "#00F5D4";
+                        blinds.innerText = "Blinds: $0.10 / $0.20 (2 Red / 4 Red)";
+                        if (!announced.h2) { beep(880, 0.5); announced.h2 = true; }
+                        if (elapsedMins < 90) {
+                            rebuy.innerText = `🟢 Rebuy Window Open (${Math.ceil(90 - elapsedMins)}m left)`;
+                        } else {
+                            rebuy.innerText = "🔒 Rebuy Window Closed (90m Passed)";
+                            if (!announced.rebuy) { beep(520, 0.4); announced.rebuy = true; }
+                        }
+                    } else {
+                        banner.innerText = "LEVEL 3 • HOUR 3 (💣 $0.25 BOMB POT + COLOR UP REDS)";
+                        banner.style.color = "#C084FC";
+                        blinds.innerText = "Blinds: $0.25 / $0.50 (1 Blue / 2 Blue)";
+                        rebuy.innerText = "🔒 Rebuy Window Closed";
+                        if (!announced.h3) { beep(880, 0.5); announced.h3 = true; }
+                    }
+                }
+
+                function startClock() {
+                    if (localStorage.getItem("poker_clock_running") !== "true") {
+                        localStorage.setItem("poker_clock_running", "true");
+                        localStorage.setItem("poker_clock_start_ts", String(Date.now()));
+                    }
+                    if (!timerId) timerId = setInterval(render, 250);
+                    render();
+                }
+
+                function pauseClock() {
+                    if (localStorage.getItem("poker_clock_running") === "true") {
+                        localStorage.setItem("poker_clock_paused_elapsed", String(getElapsed()));
+                        localStorage.setItem("poker_clock_running", "false");
+                        localStorage.removeItem("poker_clock_start_ts");
+                    }
+                    render();
+                }
+
+                function resetClock() {
+                    localStorage.setItem("poker_clock_running", "false");
+                    localStorage.setItem("poker_clock_paused_elapsed", "0");
+                    localStorage.removeItem("poker_clock_start_ts");
+                    announced = {};
+                    render();
+                }
+
+                if (localStorage.getItem("poker_clock_running") === "true") {
+                    timerId = setInterval(render, 250);
+                }
+                render();
+            </script>
+            """,
+            height=245,
+        )
 
         st.markdown("---")
         st.subheader("🎯 Live 7-2 Bounty & Highlight Logger")
