@@ -13,13 +13,18 @@ from league_data import (
     TOTAL_SEASON_GAMES,
     MIN_ELIGIBLE_GAMES,
     fmt_signed_usd,
+    load_chat,
+    delete_ai_session_row,
+    delete_early_cashout_row,
 )
 from ai_engine import generate_ai_coaching_report
 
 
 def render_player_locker() -> None:
     ctx = st.session_state["_ctx"]
+    conn = ctx["conn"]
     user = ctx["user"]
+    is_admin = ctx["is_admin"]
     ledger_df = ctx["ledger_df"]
     stats_df = ctx["stats_df"]
     ai_sessions_df = ctx["ai_sessions_df"]
@@ -27,6 +32,7 @@ def render_player_locker() -> None:
 
     st.subheader("🪪 Personal Player Locker & Scouting Profile")
     selected_p = st.selectbox("Player Locker", ROSTER, index=ROSTER.index(user))
+    can_manage_locker = (selected_p == user) or is_admin
 
     p_row = stats_df[stats_df["Player"] == selected_p].iloc[0]
     p_rank = int(stats_df[stats_df["Player"] == selected_p].index[0])
@@ -102,6 +108,20 @@ def render_player_locker() -> None:
     if p_early:
         with st.expander(f"🚪 Logged Mid-Session Early Cash-Outs ({len(p_early)})", expanded=False):
             st.dataframe(pd.DataFrame(p_early), use_container_width=True, hide_index=True)
+            if can_manage_locker:
+                ec_opts = {
+                    f"{e['Timestamp']} • Min {e['Minute']} • ${e['CashOut ($)']:.2f}": e
+                    for e in reversed(p_early)
+                }
+                ec_c1, ec_c2, ec_c3 = st.columns([2.6, 1.1, 1.0])
+                chosen_ec = ec_c1.selectbox("Select Early Cash-Out to Remove", list(ec_opts.keys()), key=f"del_ec_{selected_p}")
+                conf_ec = ec_c2.checkbox("Confirm delete", key=f"conf_ec_{selected_p}")
+                if ec_c3.button("Delete Entry", use_container_width=True, disabled=not conf_ec, key=f"btn_del_ec_{selected_p}"):
+                    target_e = ec_opts[chosen_ec]
+                    fresh_chat = load_chat(conn)
+                    if delete_early_cashout_row(conn, fresh_chat, target_e["Timestamp"], selected_p):
+                        st.success("Removed early cash-out entry.")
+                        st.rerun()
 
     # Personal AI Practice Runs & Leak Coaching
     st.markdown("---")
@@ -114,3 +134,28 @@ def render_player_locker() -> None:
         st.caption(f"No saved AI practice runs for {selected_p} yet.")
     else:
         st.dataframe(p_ai_df.iloc[::-1], use_container_width=True, hide_index=True)
+
+        if can_manage_locker:
+            rev_ai = p_ai_df.iloc[::-1].reset_index(drop=True)
+            del_options = {
+                f"{r['Timestamp']} • {r['Table Lineup']} • {r['Hands']}h ({fmt_signed_usd(r['Net ($)'])} • {r['Outcome']})": r
+                for _, r in rev_ai.iterrows()
+            }
+            d_c1, d_c2, d_c3 = st.columns([2.6, 1.1, 1.0])
+            chosen_run_lbl = d_c1.selectbox("Select Practice Run to Delete", list(del_options.keys()), key=f"del_ai_{selected_p}")
+            confirm_ai_del = d_c2.checkbox("Confirm delete", key=f"conf_ai_{selected_p}")
+            if d_c3.button("Delete Run", use_container_width=True, disabled=not confirm_ai_del, key=f"btn_del_ai_{selected_p}"):
+                target_r = del_options[chosen_run_lbl]
+                fresh_chat = load_chat(conn)
+                if delete_ai_session_row(
+                    conn,
+                    fresh_chat,
+                    target_r["Timestamp"],
+                    selected_p,
+                    int(target_r["Hands"]),
+                    target_r["Outcome"],
+                ):
+                    st.success("Deleted practice run from Player Locker.")
+                    st.rerun()
+                else:
+                    st.warning("Could not locate that entry in Google Sheets.")
