@@ -33,7 +33,7 @@ def render_night_control() -> None:
     t_col1, t_col2 = st.columns([1.28, 1])
 
     with t_col1:
-        st.markdown("#### ⏱️ 3-Hour Blind Clock & Table Soundboard")
+        st.markdown("#### ⏱️ 3-Hour Blind Clock & Voice Announcer")
         components.html(
             """
             <style>
@@ -58,18 +58,22 @@ def render_night_control() -> None:
             <div id="clock-shell" style="background:linear-gradient(135deg,#0F172A,#1E293B);border:2px solid #00F5D4;border-radius:16px;padding:18px;text-align:center;font-family:sans-serif;box-shadow:0 0 24px rgba(0,245,212,0.16);color:#E2E8F0;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
                     <span id="lvl-banner" style="font-size:0.80rem;font-weight:700;color:#38BDF8;letter-spacing:0.07em;text-transform:uppercase;">LEVEL 1 • HOUR 1 (100 BB DEEP)</span>
-                    <button id="mute-btn" onclick="toggleMute()" style="background:#0F172A;color:#00F5D4;border:1px solid #38BDF8;border-radius:6px;padding:3px 8px;font-size:0.75rem;cursor:pointer;">🔊 Sound On</button>
+                    <div style="display:flex;gap:6px;">
+                        <button id="voice-btn" onclick="toggleVoice()" style="background:#0F172A;color:#C084FC;border:1px solid #C084FC;border-radius:6px;padding:3px 8px;font-size:0.74rem;cursor:pointer;">🗣️ Voice On</button>
+                        <button id="mute-btn" onclick="toggleMute()" style="background:#0F172A;color:#00F5D4;border:1px solid #38BDF8;border-radius:6px;padding:3px 8px;font-size:0.74rem;cursor:pointer;">🔊 Sound On</button>
+                    </div>
                 </div>
                 <div id="clock-display" style="font-size:3.1rem;font-weight:900;font-family:monospace;color:#00F5D4;letter-spacing:0.06em;margin:6px 0;">03:00:00</div>
                 <div id="blinds-txt" style="font-size:1.12rem;font-weight:800;color:#F8FAFC;">Blinds: $0.05 / $0.10 (1 Red / 2 Red)</div>
                 <div id="rebuy-txt" style="font-size:0.86rem;color:#F472B6;margin-top:6px;">🟢 Rebuy Window Open (90m left)</div>
-                <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;">
+                <div id="voice-status" style="font-size:0.74rem;color:#94A3B8;margin-top:4px;min-height:16px;">Auto-announces at 60m, 90m, 120m & 180m (keep tab open)</div>
+                <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;">
                     <button onclick="startClock()" style="background:#00F5D4;color:#05080F;border:none;border-radius:8px;padding:8px 16px;font-weight:800;cursor:pointer;">▶️ Start</button>
                     <button onclick="pauseClock()" style="background:#1E293B;color:#E2E8F0;border:1px solid #475569;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;">⏸️ Pause</button>
                     <button onclick="resetClock()" style="background:#1E293B;color:#F472B6;border:1px solid #F472B6;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;">⏹️ Reset</button>
                 </div>
-                <div style="margin-top:14px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);">
-                    <div style="font-size:0.70rem;color:#94A3B8;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;">Table Alert Soundboard</div>
+                <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);">
+                    <div style="font-size:0.70rem;color:#94A3B8;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;">Manual Voice & Chime Callouts</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
                         <button class="sb-btn" onclick="playFx('bomb')">💣 Bomb Pot ($0.25)</button>
                         <button class="sb-btn" onclick="playFx('rebuy')">🔒 Rebuys Closed</button>
@@ -83,17 +87,66 @@ def render_night_control() -> None:
                 let timerId = null;
                 let announced = {};
                 let isMuted = localStorage.getItem("poker_clock_muted") === "true";
+                let isVoiceOn = localStorage.getItem("poker_clock_voice") !== "false";
+                const sharedAudio = new Audio();
+                let currentBlobUrl = null;
 
-                function updateMuteBtn() {
+                function updateToggleBtns() {
                     document.getElementById("mute-btn").innerText = isMuted ? "🔇 Muted" : "🔊 Sound On";
+                    document.getElementById("voice-btn").innerText = isVoiceOn ? "🗣️ Voice On" : "🙊 Voice Off";
+                }
+
+                function unlockMediaOnGesture() {
+                    try {
+                        if ("speechSynthesis" in window) {
+                            const silentUtter = new SpeechSynthesisUtterance("");
+                            silentUtter.volume = 0;
+                            window.speechSynthesis.speak(silentUtter);
+                        }
+                    } catch (e) {}
                 }
 
                 function toggleMute() {
                     isMuted = !isMuted;
                     localStorage.setItem("poker_clock_muted", String(isMuted));
-                    updateMuteBtn();
+                    updateToggleBtns();
                     if (!isMuted) {
-                        playTone([660, 880], 0.14);
+                        unlockMediaOnGesture();
+                        announceEvent([660, 880], "Audio and voice announcer enabled.", 0.14);
+                    } else if ("speechSynthesis" in window) {
+                        window.speechSynthesis.cancel();
+                    }
+                }
+
+                function toggleVoice() {
+                    isVoiceOn = !isVoiceOn;
+                    localStorage.setItem("poker_clock_voice", String(isVoiceOn));
+                    updateToggleBtns();
+                    if (isVoiceOn && !isMuted) {
+                        unlockMediaOnGesture();
+                        speakText("Voice announcements enabled.");
+                    } else if (!isVoiceOn && "speechSynthesis" in window) {
+                        window.speechSynthesis.cancel();
+                    }
+                }
+
+                function speakText(text) {
+                    const statusEl = document.getElementById("voice-status");
+                    if (statusEl && text) {
+                        statusEl.innerText = "📢 " + text;
+                    }
+                    if (isMuted || !isVoiceOn || !text) return;
+                    try {
+                        if ("speechSynthesis" in window) {
+                            window.speechSynthesis.cancel();
+                            const utter = new SpeechSynthesisUtterance(text);
+                            utter.rate = 1.0;
+                            utter.pitch = 1.0;
+                            utter.volume = 1.0;
+                            window.speechSynthesis.speak(utter);
+                        }
+                    } catch (e) {
+                        console.warn("Speech synthesis error:", e);
                     }
                 }
 
@@ -145,33 +198,48 @@ def render_night_control() -> None:
                     return URL.createObjectURL(blob);
                 }
 
-                function playTone(freqs, dur = 0.25) {
+                function announceEvent(freqs, spokenText, dur = 0.25) {
                     const shell = document.getElementById("clock-shell");
                     shell.classList.add("flash-active");
                     setTimeout(() => shell.classList.remove("flash-active"), 3500);
+
                     if (isMuted) return;
+
                     try {
-                        const url = buildWavBlobUrl(freqs, dur);
-                        const audio = new Audio(url);
-                        audio.volume = 1.0;
-                        audio.onended = () => URL.revokeObjectURL(url);
-                        audio.play().catch((err) => console.warn("HTML5 audio blocked:", err));
+                        if (currentBlobUrl) {
+                            URL.revokeObjectURL(currentBlobUrl);
+                        }
+                        currentBlobUrl = buildWavBlobUrl(freqs, dur);
+                        sharedAudio.src = currentBlobUrl;
+                        sharedAudio.volume = 1.0;
+                        sharedAudio.play().catch((err) => console.warn("HTML5 audio blocked:", err));
                     } catch (e) {
                         console.warn("Clock audio error:", e);
+                    }
+
+                    if (spokenText) {
+                        const delayMs = Math.max(350, freqs.length * 160);
+                        setTimeout(() => speakText(spokenText), delayMs);
                     }
                 }
 
                 function playFx(type) {
-                    if (type === "bomb") playTone([440, 660, 880], 0.32);
-                    if (type === "rebuy") playTone([520, 390], 0.38);
-                    if (type === "bounty") playTone([587, 784, 1046], 0.28);
-                    if (type === "orbit") playTone([880, 880, 660], 0.40);
+                    unlockMediaOnGesture();
+                    if (type === "bomb") {
+                        announceEvent([440, 660, 880], "Bomb pot! Everyone ante 25 cents.", 0.28);
+                    } else if (type === "rebuy") {
+                        announceEvent([520, 390], "Attention table: the rebuy window is now closed.", 0.32);
+                    } else if (type === "bounty") {
+                        announceEvent([587, 784, 1046], "Seven-two bounty! Everyone owes 25 cents to the winner.", 0.26);
+                    } else if (type === "orbit") {
+                        announceEvent([880, 880, 660], "Final orbit! Finish this hand, plus one last concluding orbit.", 0.32);
+                    }
                 }
 
-                function triggerAlert(key, freqs) {
+                function triggerAlert(key, freqs, spokenText) {
                     if (announced[key]) return;
                     announced[key] = true;
-                    playTone(freqs, 0.40);
+                    announceEvent(freqs, spokenText, 0.34);
                 }
 
                 function getElapsed() {
@@ -202,7 +270,11 @@ def render_night_control() -> None:
                         banner.style.color = "#F472B6";
                         blinds.innerText = "Blinds: $0.25 / $0.50 (Final Orbit)";
                         rebuy.innerText = "🔒 Rebuys Closed";
-                        triggerAlert("end", [880, 880, 660]);
+                        triggerAlert(
+                            "end",
+                            [880, 880, 660],
+                            "Three hours complete! Finish the current hand, plus one final concluding orbit."
+                        );
                     } else if (elapsedMins < 60) {
                         banner.innerText = "LEVEL 1 • HOUR 1 (100 BB DEEP)";
                         banner.style.color = "#38BDF8";
@@ -212,26 +284,48 @@ def render_night_control() -> None:
                         banner.innerText = "LEVEL 2 • HOUR 2 (💣 $0.25 BOMB POT AT START)";
                         banner.style.color = "#00F5D4";
                         blinds.innerText = "Blinds: $0.10 / $0.20 (2 Red / 4 Red)";
-                        triggerAlert("h2", [440, 660, 880]);
+                        triggerAlert(
+                            "h2",
+                            [440, 660, 880],
+                            "Level 2! Blinds are now 10 cents and 20 cents. Time for a 25 cent bomb pot."
+                        );
                         if (elapsedMins < 90) {
                             rebuy.innerText = `🟢 Rebuy Window Open (${Math.ceil(90 - elapsedMins)}m left)`;
                         } else {
                             rebuy.innerText = "🔒 Rebuy Window Closed (90m Passed)";
-                            triggerAlert("rebuy", [520, 390]);
+                            triggerAlert(
+                                "rebuy",
+                                [520, 390],
+                                "90 minutes elapsed. The rebuy window is now closed."
+                            );
                         }
                     } else {
                         banner.innerText = "LEVEL 3 • HOUR 3 (💣 $0.25 BOMB POT + COLOR UP REDS)";
                         banner.style.color = "#C084FC";
                         blinds.innerText = "Blinds: $0.25 / $0.50 (1 Blue / 2 Blue)";
                         rebuy.innerText = "🔒 Rebuy Window Closed";
-                        triggerAlert("h3", [440, 660, 880]);
+                        triggerAlert(
+                            "h3",
+                            [440, 660, 880],
+                            "Level 3! Blinds are now 25 cents and 50 cents. Color up the red chips, and deal a 25 cent bomb pot."
+                        );
                     }
                 }
 
                 function startClock() {
+                    unlockMediaOnGesture();
+                    const prevElapsed = getElapsed();
                     if (localStorage.getItem("poker_clock_running") !== "true") {
                         localStorage.setItem("poker_clock_running", "true");
                         localStorage.setItem("poker_clock_start_ts", String(Date.now()));
+                        if (prevElapsed < 1.0 && !announced["start"]) {
+                            announced["start"] = true;
+                            announceEvent(
+                                [523, 659, 784],
+                                "Clock started. Level 1, blinds are 5 cents and 10 cents. Rebuy window is open for 90 minutes.",
+                                0.22
+                            );
+                        }
                     }
                     if (!timerId) timerId = setInterval(render, 250);
                     render();
@@ -251,17 +345,21 @@ def render_night_control() -> None:
                     localStorage.setItem("poker_clock_paused_elapsed", "0");
                     localStorage.removeItem("poker_clock_start_ts");
                     announced = {};
+                    if ("speechSynthesis" in window) {
+                        window.speechSynthesis.cancel();
+                    }
+                    document.getElementById("voice-status").innerText = "Auto-announces at 60m, 90m, 120m & 180m (keep tab open)";
                     render();
                 }
 
-                updateMuteBtn();
+                updateToggleBtns();
                 if (localStorage.getItem("poker_clock_running") === "true") {
                     timerId = setInterval(render, 250);
                 }
                 render();
             </script>
             """,
-            height=305,
+            height=325,
         )
 
         st.markdown("---")
