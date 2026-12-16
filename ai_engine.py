@@ -245,14 +245,13 @@ def build_league_clone_bots(hero_name: str, stats_df: pd.DataFrame) -> list:
 
 
 def build_leak_targeted_bots(user_ai_df: pd.DataFrame) -> list:
-    """Tilts opponent tendencies specifically to counter Hero's logged practice habits."""
     if user_ai_df is None or user_ai_df.empty or int(user_ai_df["Hands"].sum()) == 0:
         return [
             {"name": "3-Bet Punisher", "style": "GTO Shark", "vpip": 0.27, "pfr": 0.24, "agg": 0.82},
             {"name": "Sticky Caller", "style": "Calling Station", "vpip": 0.56, "pfr": 0.10, "agg": 0.24},
             {"name": "Float Shark", "style": "GTO Shark", "vpip": 0.28, "pfr": 0.23, "agg": 0.79},
             {"name": "Pressure Pete", "style": "LAG Maniac", "vpip": 0.41, "pfr": 0.33, "agg": 0.86},
-            {"name": "disciplined Dan", "style": "TAG Regular", "vpip": 0.23, "pfr": 0.19, "agg": 0.66},
+            {"name": "Disciplined Dan", "style": "TAG Regular", "vpip": 0.23, "pfr": 0.19, "agg": 0.66},
         ]
 
     tot_h = int(user_ai_df["Hands"].sum())
@@ -261,7 +260,6 @@ def build_leak_targeted_bots(user_ai_df: pd.DataFrame) -> list:
     w_cbet = (user_ai_df["Flop C-Bet %"] * user_ai_df["Hands"]).sum() / tot_h
 
     if (w_vpip - w_pfr) > 9.0 or w_vpip > 32.0:
-        # Punish loose/passive preflop play with heavy 3-bettors
         return [
             {"name": "Iso-Raise Ian", "style": "GTO Shark", "vpip": 0.27, "pfr": 0.24, "agg": 0.84},
             {"name": "3-Bet Zack", "style": "LAG Maniac", "vpip": 0.38, "pfr": 0.32, "agg": 0.88},
@@ -270,7 +268,6 @@ def build_leak_targeted_bots(user_ai_df: pd.DataFrame) -> list:
             {"name": "Nit Ned", "style": "Tight Nit", "vpip": 0.16, "pfr": 0.13, "agg": 0.35},
         ]
     elif w_cbet > 75.0:
-        # Punish over-c-betting with sticky floaters
         return [
             {"name": "Floater Finn", "style": "Calling Station", "vpip": 0.52, "pfr": 0.14, "agg": 0.35},
             {"name": "Check-Raise Ray", "style": "GTO Shark", "vpip": 0.28, "pfr": 0.23, "agg": 0.82},
@@ -370,7 +367,6 @@ def init_ai_trainer_state(
 
 
 def build_ai_cashout_payload(user: str, preset: str, scenario: str, outcome_lbl: str) -> tuple:
-    """Computes final stats and formatted [AI_SESSION] string for early cash-out or session completion."""
     hs = st.session_state.sim_hero_stats
     hero_seat = st.session_state.sim_seats[0]
     start_stk = st.session_state.get("sim_start_stack", 10.00)
@@ -468,12 +464,14 @@ def start_new_sim_hand():
 
     if scenario_mode == "💣 Hourly Bomb Pot Drill":
         pot_tot = 0.0
+        movers = []
         for p in players:
             ante = round(min(0.25, seats[p["seat_idx"]]["stack"]), 2)
             seats[p["seat_idx"]]["stack"] = round(seats[p["seat_idx"]]["stack"] - ante, 2)
             p["total_in"] = ante
             p["last_action"] = f"Bomb Ante ${ante:.2f}"
             pot_tot = round(pot_tot + ante, 2)
+            movers.append((p["seat_idx"], ante))
             if seats[p["seat_idx"]]["stack"] == 0:
                 p["all_in"] = True
 
@@ -497,6 +495,9 @@ def start_new_sim_hand():
             "hero_saw_flop_logged": True,
             "hero_start_stack": hero_start_stack,
             "hero_grades": [],
+            "recent_movers": movers,
+            "winner_seats": [],
+            "winner_payout": 0.0,
         }
         st.session_state.sim_hero_stats["saw_flop"] += 1
     else:
@@ -538,6 +539,9 @@ def start_new_sim_hand():
             "hero_saw_flop_logged": False,
             "hero_start_stack": hero_start_stack,
             "hero_grades": [],
+            "recent_movers": [(sb_p["seat_idx"], sb_amt), (bb_p["seat_idx"], bb_amt)],
+            "winner_seats": [],
+            "winner_payout": 0.0,
         }
 
     st.session_state.sim_hand = hand
@@ -571,8 +575,8 @@ def resolve_sim_hand(hand: dict):
         win_amt = hand["pot"]
         seats[winner["seat_idx"]]["stack"] = round(seats[winner["seat_idx"]]["stack"] + win_amt, 2)
         bounty_note = ""
+        bounty_tot = 0.0
         if is_72_offsuit(winner["hole"]):
-            bounty_tot = 0.0
             for p in hand["players"]:
                 if p["seat_idx"] != winner["seat_idx"]:
                     pay = round(min(0.25, seats[p["seat_idx"]]["stack"]), 2)
@@ -582,6 +586,8 @@ def resolve_sim_hand(hand: dict):
             bounty_note = f" 🎯 +${bounty_tot:.2f} 7-2 BOUNTY!"
         if winner["is_hero"]:
             st.session_state.sim_hero_stats["won"] += 1
+        hand["winner_seats"] = [winner["seat_idx"]]
+        hand["winner_payout"] = round(win_amt + bounty_tot, 2)
         msg = f"🏆 {winner['name']} wins ${win_amt:.2f} uncontested!{bounty_note}{folded_note}"
         hand["result_banner"] = msg
         hand["log"].append(msg)
@@ -597,13 +603,13 @@ def resolve_sim_hand(hand: dict):
         hand_desc = HAND_RANK_NAMES[best_sc[0]]
 
         bounty_note = ""
+        bounty_tot = 0.0
         for w in winners:
             seats[w["seat_idx"]]["stack"] = round(seats[w["seat_idx"]]["stack"] + split_amt, 2)
             if w["is_hero"]:
                 st.session_state.sim_hero_stats["won"] += 1
                 st.session_state.sim_hero_stats["wsd_won"] += 1
             if len(winners) == 1 and is_72_offsuit(w["hole"]):
-                bounty_tot = 0.0
                 for p in hand["players"]:
                     if p["seat_idx"] != w["seat_idx"]:
                         pay = round(min(0.25, seats[p["seat_idx"]]["stack"]), 2)
@@ -612,6 +618,8 @@ def resolve_sim_hand(hand: dict):
                 seats[w["seat_idx"]]["stack"] = round(seats[w["seat_idx"]]["stack"] + bounty_tot, 2)
                 bounty_note = f" 🎯 +${bounty_tot:.2f} 7-2 BOUNTY!"
 
+        hand["winner_seats"] = [w["seat_idx"] for w in winners]
+        hand["winner_payout"] = round(split_amt + bounty_tot, 2)
         w_names = " & ".join(w["name"] for w in winners)
         msg = f"🏆 Showdown: {w_names} wins ${hand['pot']:.2f} with {hand_desc}!{bounty_note}{folded_note}"
         hand["result_banner"] = msg
@@ -789,6 +797,7 @@ def apply_player_action(hand: dict, p_idx: int, action: str, amount: float = 0.0
             p["all_in"] = True
         p["last_action"] = f"Call ${pay:.2f}"
         hand["acted_this_street"].add(p_idx)
+        hand.setdefault("recent_movers", []).append((s_idx, pay))
         hand["log"].append(f"{p['name']} ({p['pos']}) calls ${pay:.2f}.")
     elif action == "raise":
         max_possible = round(stack + p["bet"], 2)
@@ -802,6 +811,7 @@ def apply_player_action(hand: dict, p_idx: int, action: str, amount: float = 0.0
         if seats[s_idx]["stack"] == 0:
             p["all_in"] = True
         hand["acted_this_street"] = {p_idx}
+        hand.setdefault("recent_movers", []).append((s_idx, add_amt))
         verb = "All-In" if seats[s_idx]["stack"] == 0 else ("Bets" if to_call == 0 else "Raises to")
         p["last_action"] = f"{verb} ${target_bet:.2f}"
         hand["log"].append(f"{p['name']} ({p['pos']}) {verb.lower()} ${target_bet:.2f}.")
