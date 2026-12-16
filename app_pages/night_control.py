@@ -24,7 +24,6 @@ def render_night_control() -> None:
     user = ctx["user"]
     is_admin = ctx["is_admin"]
     ledger_df = ctx["ledger_df"]
-    chat_df = ctx["chat_df"]
     stats_df = ctx["stats_df"]
     rsvp_map = ctx["rsvp_map"]
     live_rebuys_map = ctx["live_rebuys_map"]
@@ -65,7 +64,7 @@ def render_night_control() -> None:
                 </div>
                 <div id="clock-display" style="font-size:3.1rem;font-weight:900;font-family:monospace;color:#00F5D4;letter-spacing:0.06em;margin:6px 0;">03:00:00</div>
                 <div id="blinds-txt" style="font-size:1.12rem;font-weight:800;color:#F8FAFC;">Blinds: $0.05 / $0.10 (1 Red / 2 Red)</div>
-                <div id="rebuy-txt" style="font-size:0.86rem;color:#F472B6;margin-top:6px;">🟢 Rebuy Window Open (90m left)</div>
+                <div id="rebuy-txt" style="font-size:0.86rem;color:#F472B6;margin-top:6px;">🟢 Rebuy Window Open • Cash-Outs Locked (90m left)</div>
                 <div id="voice-status" style="font-size:0.74rem;color:#94A3B8;margin-top:4px;min-height:16px;">Auto-announces at 60m, 90m, 120m & 180m (keep tab open)</div>
                 <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;">
                     <button onclick="startClock()" style="background:#00F5D4;color:#05080F;border:none;border-radius:8px;padding:8px 16px;font-weight:800;cursor:pointer;">▶️ Start</button>
@@ -76,7 +75,7 @@ def render_night_control() -> None:
                     <div style="font-size:0.70rem;color:#94A3B8;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;">Manual Voice & Chime Callouts</div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
                         <button class="sb-btn" onclick="playFx('bomb')">💣 Bomb Pot ($0.25)</button>
-                        <button class="sb-btn" onclick="playFx('rebuy')">🔒 Rebuys Closed</button>
+                        <button class="sb-btn" onclick="playFx('rebuy')">🔒 Rebuys Closed / Cash-Outs Open</button>
                         <button class="sb-btn" onclick="playFx('bounty')">🎯 7-2 Bounty!</button>
                         <button class="sb-btn" onclick="playFx('orbit')">🚨 Final Orbit</button>
                     </div>
@@ -228,7 +227,7 @@ def render_night_control() -> None:
                     if (type === "bomb") {
                         announceEvent([440, 660, 880], "Bomb pot! Everyone ante 25 cents.", 0.28);
                     } else if (type === "rebuy") {
-                        announceEvent([520, 390], "Attention table: the rebuy window is now closed.", 0.32);
+                        announceEvent([520, 390], "Attention table: rebuys are closed, and early cash-outs are now open with one full orbit notice.", 0.32);
                     } else if (type === "bounty") {
                         announceEvent([587, 784, 1046], "Seven-two bounty! Everyone owes 25 cents to the winner.", 0.26);
                     } else if (type === "orbit") {
@@ -269,7 +268,7 @@ def render_night_control() -> None:
                         banner.innerText = "🚨 HARD STOP — FINISH HAND + 1 FULL ORBIT";
                         banner.style.color = "#F472B6";
                         blinds.innerText = "Blinds: $0.25 / $0.50 (Final Orbit)";
-                        rebuy.innerText = "🔒 Rebuys Closed";
+                        rebuy.innerText = "🔒 Rebuys Closed • Final Orbit";
                         triggerAlert(
                             "end",
                             [880, 880, 660],
@@ -279,7 +278,7 @@ def render_night_control() -> None:
                         banner.innerText = "LEVEL 1 • HOUR 1 (100 BB DEEP)";
                         banner.style.color = "#38BDF8";
                         blinds.innerText = "Blinds: $0.05 / $0.10 (1 Red / 2 Red)";
-                        rebuy.innerText = `🟢 Rebuy Window Open (${Math.ceil(90 - elapsedMins)}m left)`;
+                        rebuy.innerText = `🟢 Rebuy Window Open • Cash-Outs Locked (${Math.ceil(90 - elapsedMins)}m left)`;
                     } else if (elapsedMins < 120) {
                         banner.innerText = "LEVEL 2 • HOUR 2 (💣 $0.25 BOMB POT AT START)";
                         banner.style.color = "#00F5D4";
@@ -290,20 +289,20 @@ def render_night_control() -> None:
                             "Level 2! Blinds are now 10 cents and 20 cents. Time for a 25 cent bomb pot."
                         );
                         if (elapsedMins < 90) {
-                            rebuy.innerText = `🟢 Rebuy Window Open (${Math.ceil(90 - elapsedMins)}m left)`;
+                            rebuy.innerText = `🟢 Rebuy Window Open • Cash-Outs Locked (${Math.ceil(90 - elapsedMins)}m left)`;
                         } else {
-                            rebuy.innerText = "🔒 Rebuy Window Closed (90m Passed)";
+                            rebuy.innerText = "🔒 Rebuys Closed • 🚪 Early Cash-Outs Open (1-Orbit Notice)";
                             triggerAlert(
                                 "rebuy",
                                 [520, 390],
-                                "90 minutes elapsed. The rebuy window is now closed."
+                                "90 minutes elapsed. The rebuy window is now closed, and early cash-outs are open with one full orbit notice."
                             );
                         }
                     } else {
                         banner.innerText = "LEVEL 3 • HOUR 3 (💣 $0.25 BOMB POT + COLOR UP REDS)";
                         banner.style.color = "#C084FC";
                         blinds.innerText = "Blinds: $0.25 / $0.50 (1 Blue / 2 Blue)";
-                        rebuy.innerText = "🔒 Rebuy Window Closed";
+                        rebuy.innerText = "🔒 Rebuys Closed • 🚪 Early Cash-Outs Open (1-Orbit Notice)";
                         triggerAlert(
                             "h3",
                             [440, 660, 880],
@@ -322,7 +321,7 @@ def render_night_control() -> None:
                             announced["start"] = true;
                             announceEvent(
                                 [523, 659, 784],
-                                "Clock started. Level 1, blinds are 5 cents and 10 cents. Rebuy window is open for 90 minutes.",
+                                "Clock started. Level 1, blinds are 5 cents and 10 cents. Rebuy window is open for 90 minutes, and cash-outs are locked until minute 90.",
                                 0.22
                             );
                         }
@@ -394,16 +393,20 @@ def render_night_control() -> None:
                     st.rerun()
 
         st.markdown("---")
-        st.markdown("#### 🚪 Mid-Session Early Cash-Out (Player Leaving Early)")
-        st.caption("Lock in a departing player's physical chips on the spot so end-of-night reconciliation stays exact.")
+        st.markdown("#### 🚪 Mid-Session Early Cash-Out (Opens at Minute 90 + 1-Orbit Notice)")
+        st.caption("Cash-outs are locked for the first 90 minutes while rebuys are open. After Minute 90, departing players must give 1 full orbit (6 hands) of notice and physically leave the game.")
         eligible_to_leave = [p for p in ROSTER if p not in early_map]
         if eligible_to_leave:
             ec_c1, ec_c2, ec_c3, ec_c4 = st.columns([1.2, 1.0, 0.9, 1.0])
             ec_player = ec_c1.selectbox("Departing Player", eligible_to_leave, key="ec_player_pick")
             ec_chips = ec_c2.number_input("Counted Chips ($)", min_value=0.0, max_value=200.0, value=10.00, step=0.05, format="%.2f", key="ec_chips_val")
-            ec_min = ec_c3.number_input("Clock Min", min_value=1, max_value=180, value=110, step=5, key="ec_min_val")
+            ec_min = ec_c3.number_input("Clock Min (90+)", min_value=90, max_value=180, value=105, step=5, key="ec_min_val")
             ec_reb = int(live_rebuys_map.get(ec_player, 0))
-            if ec_c4.button("Lock Early Exit", use_container_width=True, type="primary"):
+            orbit_ok = st.checkbox(
+                "Confirmed departing player gave 1 full orbit (6 hands) notice and is leaving the game",
+                key="ec_orbit_ok",
+            )
+            if ec_c4.button("Lock Early Exit", use_container_width=True, type="primary", disabled=not orbit_ok):
                 st.session_state.hud_early_cashouts[ec_player] = {
                     "cashout": round(float(ec_chips), 2),
                     "minute": int(ec_min),
@@ -416,7 +419,7 @@ def render_night_control() -> None:
                     user,
                     f"[EARLY_CASHOUT] Player={ec_player} | CashOut={ec_chips:.2f} | Minute={ec_min} | Rebuys={ec_reb}",
                 )
-                st.success(f"Locked early cash-out for {ec_player}: ${ec_chips:.2f} at minute {ec_min}.")
+                st.success(f"Locked early cash-out for {ec_player}: ${ec_chips:.2f} at minute {ec_min} (1-orbit notice verified).")
                 st.rerun()
 
         if early_map:
