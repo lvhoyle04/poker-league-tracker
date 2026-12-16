@@ -8,6 +8,7 @@ from streamlit_gsheets import GSheetsConnection
 
 try:
     import plotly.graph_objects as go
+    import plotly.express as px
     HAS_PLOTLY = True
 except ImportError:
     HAS_PLOTLY = False
@@ -117,6 +118,14 @@ PWA_AND_NEON_CSS = """
         text-align: center;
         font-size: 0.85rem;
     }
+    .hof-card {
+        background: linear-gradient(135deg, rgba(17, 24, 39, 0.94), rgba(30, 27, 75, 0.88));
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 10px;
+        box-shadow: 0 0 18px rgba(251, 191, 36, 0.10);
+    }
     .chat-msg {
         background: rgba(17, 24, 39, 0.9);
         border-left: 3px solid #00F5D4;
@@ -137,6 +146,16 @@ PWA_AND_NEON_CSS = """
         font-weight: 600;
         margin-bottom: 3px;
     }
+    .install-tip {
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px dashed rgba(56, 189, 248, 0.45);
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 0.82rem;
+        color: #CBD5E1;
+        margin-top: 12px;
+        text-align: center;
+    }
     .stTabs [data-baseweb="tab-list"] {
         gap: 6px;
         flex-wrap: wrap;
@@ -145,7 +164,7 @@ PWA_AND_NEON_CSS = """
         background-color: #111827;
         border-radius: 8px 8px 0 0;
         border: 1px solid rgba(148, 163, 184, 0.2);
-        padding: 8px 13px;
+        padding: 8px 12px;
         color: #CBD5E1;
     }
     .stTabs [aria-selected="true"] {
@@ -163,6 +182,7 @@ st.markdown(PWA_AND_NEON_CSS, unsafe_allow_html=True)
 ROSTER = ["Lukas", "Brenden", "Wes", "Caleb", "Jackson", "Daniel"]
 CHARTER_URL = "https://docs.google.com/document/d/1R8M-vG02UV5Y5ZSwczSabpP0HGThGe4ZSJuEXSGdRGs/edit"
 STARTING_BANKROLL = 100.00
+STARTING_ELO = 1500.0
 BUYIN_AMOUNT = 10.00
 BAILOUT_AMOUNT = 50.00
 BAILOUT_PENALTY_RATE = 0.25
@@ -238,7 +258,6 @@ def build_starting_hand_matrix_html() -> str:
 
 
 def calculate_side_pots(contributions: dict) -> list:
-    """Computes Main Pot and sequential Side Pots from active player wager amounts."""
     active = {p: round(float(amt), 2) for p, amt in contributions.items() if float(amt) > 0}
     if not active:
         return []
@@ -262,6 +281,10 @@ def calculate_side_pots(contributions: dict) -> list:
         active = next_active
         pot_idx += 1
     return pots
+
+
+def normal_cdf(x: float) -> float:
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
 # ==========================================
@@ -297,19 +320,36 @@ def load_chat() -> pd.DataFrame:
 
 
 def parse_chat_metadata(chat_df: pd.DataFrame):
-    """Extracts 7-2 bounties, latest RSVPs, and active Bailouts from Chat tags."""
+    """Extracts 7-2 bounties, latest RSVPs, active Bailouts, Prop Bets, and Hall of Fame entries."""
     bounties = {p: 0 for p in ROSTER}
     rsvps = {p: "Pending" for p in ROSTER}
     bailouts = {p: False for p in ROSTER}
+    props = {}
+    hof_entries = []
 
     if chat_df.empty:
-        return bounties, rsvps, bailouts
+        return bounties, rsvps, bailouts, [], []
 
-    for _, row in chat_df.iterrows():
+    for idx, row in chat_df.iterrows():
         msg = str(row.get("Message", ""))
         sender = str(row.get("Player", ""))
+        ts = str(row.get("Timestamp", ""))
+
         if "[7-2 BOUNTY]" in msg and sender in bounties:
             bounties[sender] += 1
+            hof_entries.append({
+                "Timestamp": ts,
+                "Category": "🎯 7-2 Offsuit Bounty",
+                "Player": sender,
+                "Details": msg.replace("[7-2 BOUNTY]", "").strip(),
+            })
+        elif "[HALL_OF_FAME]" in msg:
+            hof_entries.append({
+                "Timestamp": ts,
+                "Category": "🏆 League Legend",
+                "Player": sender,
+                "Details": msg.replace("[HALL_OF_FAME]", "").strip(),
+            })
         elif msg.startswith("[RSVP]") and sender in rsvps:
             if "IN" in msg:
                 rsvps[sender] = "🟢 In"
@@ -325,18 +365,101 @@ def parse_chat_metadata(chat_df: pd.DataFrame):
             for p in ROSTER:
                 if f"Player: {p}" in msg:
                     bailouts[p] = False
+        elif msg.startswith("[PROP_OPEN]"):
+            # Format: [PROP_OPEN] ID=P1 | A=Lukas | B=Wes | Stake=5.00 | Terms=...
+            try:
+                parts = dict(item.split("=", 1) for item in msg.replace("[PROP_OPEN]", "").strip().split(" | ") if "=" in item)
+                pid = parts.get("ID", f"P{idx}")
+                props[pid] = {
+                    "ID": pid,
+                    "Player A": parts.get("A", ""),
+                    "Player B": parts.get("B", ""),
+                    "Stake ($)": float(parts.get("Stake", 0.0)),
+                    "Terms": parts.get("Terms", ""),
+                    "Status": "🟡 Open",
+                    "Winner": "—",
+                }
+            except Exception:
+                pass
+        elif msg.startswith("[PROP_SETTLED]"):
+            try:
+                parts = dict(item.split("=", 1) for item in msg.replace("[PROP_SETTLED]", "").strip().split(" | ") if "=" in item)
+                pid = parts.get("ID", "")
+                if pid in props:
+                    props[pid]["Status"] = "✅ Settled"
+                    props[pid]["Winner"] = parts.get("Winner", "—")
+            except Exception:
+                pass
 
-    return bounties, rsvps, bailouts
+    return bounties, rsvps, bailouts, list(props.values()), hof_entries
+
+
+def compute_elo_ratings(ledger: pd.DataFrame) -> dict:
+    """Computes pairwise multi-player Elo ratings across all logged sessions."""
+    elos = {p: STARTING_ELO for p in ROSTER}
+    if ledger.empty:
+        return elos
+
+    sessions = list(dict.fromkeys(ledger["Session"].tolist()))
+    k_factor = 24.0
+    for s in sessions:
+        s_df = ledger[ledger["Session"] == s]
+        participants = s_df["Player"].tolist()
+        nets = dict(zip(s_df["Player"], s_df["Net"]))
+        n = len(participants)
+        if n < 2:
+            continue
+        deltas = {p: 0.0 for p in participants}
+        for i in range(n):
+            for j in range(i + 1, n):
+                p1, p2 = participants[i], participants[j]
+                e1 = 1.0 / (1.0 + 10.0 ** ((elos[p2] - elos[p1]) / 400.0))
+                if nets[p1] > nets[p2]:
+                    s1 = 1.0
+                elif nets[p1] < nets[p2]:
+                    s1 = 0.0
+                else:
+                    s1 = 0.5
+                # Scale slightly by margin of victory (capped at 1.5x)
+                margin_mult = min(1.5, 1.0 + abs(nets[p1] - nets[p2]) / 40.0)
+                shift = (k_factor / (n - 1)) * margin_mult * (s1 - e1)
+                deltas[p1] += shift
+                deltas[p2] -= shift
+        for p in participants:
+            elos[p] += deltas[p]
+    return {p: round(v, 0) for p, v in elos.items()}
+
+
+def compute_previous_ranks(ledger: pd.DataFrame, bailouts: dict) -> dict:
+    """Computes each player's rank prior to the most recently logged session for stock-ticker deltas."""
+    if ledger.empty or ledger["Session"].nunique() < 2:
+        return {p: None for p in ROSTER}
+    last_session = ledger["Session"].iloc[-1]
+    prev_ledger = ledger[ledger["Session"] != last_session]
+    prev_rows = []
+    for p in ROSTER:
+        p_df = prev_ledger[prev_ledger["Player"] == p]
+        net_pl = float(p_df["Net"].sum()) if len(p_df) else 0.0
+        has_b = bailouts.get(p, False)
+        raw_br = STARTING_BANKROLL + (BAILOUT_AMOUNT if has_b else 0.0) + net_pl
+        eff_br = round(raw_br * (1.0 - BAILOUT_PENALTY_RATE), 2) if has_b else round(raw_br, 2)
+        best_n = float(p_df["Net"].max()) if len(p_df) else 0.0
+        reb = int(p_df["Rebuys"].sum()) if len(p_df) else 0
+        prev_rows.append({"Player": p, "BR": eff_br, "Best": best_n, "Reb": reb})
+    prev_df = pd.DataFrame(prev_rows).sort_values(by=["BR", "Best", "Reb"], ascending=[False, False, True]).reset_index(drop=True)
+    return {row["Player"]: idx + 1 for idx, row in prev_df.iterrows()}
 
 
 def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: dict, season_filter: str = "Season 1") -> pd.DataFrame:
     df_filtered = ledger.copy()
     if not df_filtered.empty and season_filter != "All-Time Career":
-        # Default Season 1 includes all standard 'Session X' entries unless tagged S2+
         df_filtered = df_filtered[~df_filtered["Session"].astype(str).str.startswith("S2")]
 
     total_logged_sessions = int(df_filtered["Session"].nunique()) if not df_filtered.empty else 0
     remaining_season_games = max(0, TOTAL_SEASON_GAMES - total_logged_sessions)
+    elo_map = compute_elo_ratings(df_filtered)
+    prev_ranks = compute_previous_ranks(df_filtered, bailouts)
+    last_session = df_filtered["Session"].iloc[-1] if not df_filtered.empty else None
 
     rows = []
     for p in ROSTER:
@@ -346,10 +469,13 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
         total_rebuys = int(p_df["Rebuys"].sum()) if games_played else 0
         net_pl = float(p_df["Net"].sum()) if games_played else 0.0
 
+        last_night_net = 0.0
+        if last_session and not p_df.empty:
+            last_night_net = float(p_df[p_df["Session"] == last_session]["Net"].sum())
+
         has_bailout = bailouts.get(p, False)
         loan_injection = BAILOUT_AMOUNT if has_bailout else 0.0
         raw_bankroll = STARTING_BANKROLL + loan_injection + net_pl
-        # Apply -25% penalty if bailout is active (per charter)
         effective_bankroll = round(raw_bankroll * (1.0 - BAILOUT_PENALTY_RATE), 2) if has_bailout else round(raw_bankroll, 2)
 
         roi = (net_pl / total_buyins * 100.0) if total_buyins > 0 else 0.0
@@ -361,13 +487,11 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
         avg_net = float(p_df["Net"].mean()) if games_played else 0.0
         std_dev = float(p_df["Net"].std(ddof=0)) if games_played > 1 else 0.0
 
-        # Deep Analytics: Risk-Adjusted Sharpe-like Ratio, Profit Factor & Max Drawdown
         sharpe_score = (avg_net / std_dev) if std_dev > 0.01 else (avg_net / 10.0 if games_played > 0 else 0.0)
         gross_wins = float(p_df[p_df["Net"] > 0]["Net"].sum()) if games_played else 0.0
         gross_losses = abs(float(p_df[p_df["Net"] < 0]["Net"].sum())) if games_played else 0.0
         profit_factor = round(gross_wins / gross_losses, 2) if gross_losses > 0 else (99.0 if gross_wins > 0 else 0.0)
 
-        # Peak-to-trough max drawdown
         max_dd = 0.0
         if games_played > 0:
             cum_curve = [STARTING_BANKROLL]
@@ -383,11 +507,9 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
                 if dd > max_dd:
                     max_dd = dd
 
-        # Rebuy survival rate (% of sessions without needing a rebuy)
         clean_sessions = int((p_df["Rebuys"] == 0).sum()) if games_played else 0
         survival_pct = (clean_sessions / games_played * 100.0) if games_played > 0 else 100.0
 
-        # Consecutive win streak
         streak = 0
         if games_played > 0:
             for val in reversed(p_df["Net"].tolist()):
@@ -396,7 +518,6 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
                 else:
                     break
 
-        # Eligibility & Solvency status
         max_possible_games = games_played + remaining_season_games
         if games_played >= MIN_ELIGIBLE_GAMES:
             elig_status = "✅ Clinched"
@@ -416,6 +537,8 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
             "Bankroll ($)": effective_bankroll,
             "Raw BR ($)": round(raw_bankroll, 2),
             "Net P/L ($)": round(net_pl, 2),
+            "Last Night": f"{last_night_net:+.2f}" if total_logged_sessions > 0 else "—",
+            "Elo": int(elo_map.get(p, STARTING_ELO)),
             "Games": f"{games_played}/{TOTAL_SEASON_GAMES}",
             "ROI (%)": round(roi, 1),
             "$/Hr": round(hourly_rate, 2),
@@ -427,6 +550,7 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
             "Best Night ($)": round(best_night, 2),
             "Worst Night ($)": round(worst_night, 2),
             "Volatility (σ)": round(std_dev, 2),
+            "Avg Net ($)": round(avg_net, 2),
             "Rebuys": total_rebuys,
             "7-2 Bounties": bounties.get(p, 0),
             "Eligibility": elig_status,
@@ -437,6 +561,7 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
             "_std_num": std_dev,
             "_streak": streak,
             "_bailout": has_bailout,
+            "_last_net": last_night_net,
         })
 
     stats_df = pd.DataFrame(rows)
@@ -446,6 +571,22 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
     ).reset_index(drop=True)
     stats_df.index = stats_df.index + 1
     stats_df.index.name = "Rank"
+
+    # Stock-Ticker Rank Move Column
+    moves_col = []
+    for idx, r in stats_df.iterrows():
+        prev_r = prev_ranks.get(r["Player"])
+        if prev_r is None:
+            moves_col.append("—")
+        else:
+            diff = prev_r - idx
+            if diff > 0:
+                moves_col.append(f"▲ +{diff}")
+            elif diff < 0:
+                moves_col.append(f"▼ {diff}")
+            else:
+                moves_col.append("— 0")
+    stats_df["Move"] = moves_col
 
     # Dynamic Badges
     max_bounties = stats_df["7-2 Bounties"].max()
@@ -484,7 +625,7 @@ if "authenticated_user" not in st.session_state:
 
 if not st.session_state.authenticated_user:
     st.markdown('<div class="neon-title">♠️ SEASON 1 POKER LEAGUE HUD</div>', unsafe_allow_html=True)
-    st.markdown('<div class="neon-sub">Virtual Bankroll Ledger • Live Blind Clock • Deep Analytics & Equity Engine</div>', unsafe_allow_html=True)
+    st.markdown('<div class="neon-sub">Virtual Bankroll Ledger • Live Blind Clock • Econometric Analytics & Equity Engine</div>', unsafe_allow_html=True)
 
     col1, col2, col3 = st.columns([1, 1.3, 1])
     with col2:
@@ -500,6 +641,14 @@ if not st.session_state.authenticated_user:
                 st.rerun()
             else:
                 st.error("Invalid PIN. Check with Commissioner Lukas.")
+
+        st.markdown("""
+        <div class="install-tip">
+            📱 <b>Install as Full-Screen Phone App:</b><br>
+            iPhone Safari: Tap <b>Share (□↑) → Add to Home Screen</b><br>
+            Android Chrome: Tap <b>Menu (⋮) → Add to Home Screen</b>
+        </div>
+        """, unsafe_allow_html=True)
     st.stop()
 
 # ==========================================
@@ -510,7 +659,7 @@ is_admin = st.session_state.is_admin
 
 ledger_df = load_ledger()
 chat_df = load_chat()
-bounty_map, rsvp_map, bailout_map = parse_chat_metadata(chat_df)
+bounty_map, rsvp_map, bailout_map, prop_list, hof_list = parse_chat_metadata(chat_df)
 
 top_l, top_s, top_m, top_r = st.columns([3.0, 1.3, 1.1, 0.9])
 with top_s:
@@ -544,9 +693,9 @@ with k2:
     net_prefix = "+" if net_val > 0 else ""
     card_cls = "hud-card" if net_val >= 0 else "hud-card-pink"
     val_cls = "hud-val" if net_val >= 0 else "hud-val-pink"
-    st.markdown(f'<div class="{card_cls}"><div class="hud-label">Season Net P/L</div><div class="{val_cls}">{net_prefix}${net_val:.2f}</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="{card_cls}"><div class="hud-label">Season Net P/L • Elo {user_row["Elo"]}</div><div class="{val_cls}">{net_prefix}${net_val:.2f}</div></div>', unsafe_allow_html=True)
 with k3:
-    st.markdown(f'<div class="hud-card"><div class="hud-label">Current Rank</div><div class="hud-val-white">#{user_rank} of 6</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="hud-card"><div class="hud-label">Current Rank ({user_row["Move"]})</div><div class="hud-val-white">#{user_rank} of 6</div></div>', unsafe_allow_html=True)
 with k4:
     st.markdown(f'<div class="hud-card"><div class="hud-label">Trophy Eligibility</div><div class="hud-val-white">{user_row["Games"]} ({user_row["Eligibility"]})</div></div>', unsafe_allow_html=True)
 
@@ -576,8 +725,9 @@ with st.expander("📅 Next Game RSVP & Quorum Check-In", expanded=False):
 tab_names = [
     "📊 Leaderboard & Deep Analytics",
     "⏱️ Live Table Tools",
-    "🔍 Scouting & What-If",
+    "🔍 Scouting, Props & What-If",
     "🧮 Hold'em Odds & Ranges",
+    "🏆 Hall of Fame & Lore",
     "🪙 Chips, Decks & Rules",
     "💬 League Chat",
 ]
@@ -590,10 +740,10 @@ tabs = st.tabs(tab_names)
 # TAB 1: LEADERBOARD & DEEP ANALYTICS
 # ------------------------------------------
 with tabs[0]:
-    st.subheader(f"{season_view} Standings & Deep Analytics")
+    st.subheader(f"{season_view} Standings, Elo & Econometric Analytics")
     display_cols = [
-        "Player", "Badges", "Bankroll ($)", "Net P/L ($)", "Games",
-        "ROI (%)", "$/Hr", "Win %", "Profit Factor", "Sharpe",
+        "Move", "Player", "Badges", "Bankroll ($)", "Last Night", "Net P/L ($)",
+        "Elo", "Games", "ROI (%)", "$/Hr", "Win %", "Profit Factor", "Sharpe",
         "Max DD ($)", "Survival %", "Best Night ($)", "Volatility (σ)",
         "Rebuys", "7-2 Bounties", "Eligibility"
     ]
@@ -617,9 +767,9 @@ with tabs[0]:
     with aw4:
         st.markdown(f'<div class="hud-card-pink"><div class="hud-label">🥄 Wooden Spoon (6th)</div><div class="hud-val-pink">{wooden_spoon["Player"]}</div><div style="font-size:0.8rem;color:#94A3B8;">S2 Kickoff Snack Duty (${wooden_spoon["Bankroll ($)"]:.2f})</div></div>', unsafe_allow_html=True)
 
-    st.markdown("#### Bankroll Progression Across Sessions")
+    st.markdown("#### Bankroll Progression & Statistical Projections")
     if ledger_df.empty:
-        st.info("No sessions logged yet. All 6 players start at $100.00 virtual bankroll prior to Game 1.")
+        st.info("No sessions logged yet. All 6 players start at $100.00 virtual bankroll and 1500 Elo prior to Game 1.")
     else:
         sessions_ordered = list(dict.fromkeys(ledger_df["Session"].tolist()))
         prog_records = []
@@ -654,11 +804,90 @@ with tabs[0]:
                 font=dict(color="#E2E8F0"),
                 yaxis_title="Virtual Bankroll ($)",
                 xaxis_title="Session",
-                height=380,
+                height=370,
                 margin=dict(l=20, r=20, t=20, b=20),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
             )
             st.plotly_chart(fig, use_container_width=True)
+
+            # Deep Visual Analytics Sub-Tabs: Box Plot, Correlation Heatmap & Projection Cone
+            v_col1, v_col2 = st.columns(2)
+            with v_col1:
+                st.markdown("##### 📦 Session Swing Distribution (Box & Whisker)")
+                fig_box = go.Figure()
+                for idx, p in enumerate(ROSTER):
+                    p_nets = ledger_df[ledger_df["Player"] == p]["Net"].tolist()
+                    if p_nets:
+                        fig_box.add_trace(go.Box(
+                            y=p_nets,
+                            name=p,
+                            marker_color=neon_palette[idx % len(neon_palette)],
+                            boxmean=True,
+                        ))
+                fig_box.add_hline(y=0.0, line_dash="dash", line_color="#64748B")
+                fig_box.update_layout(
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(17,24,39,0.65)",
+                    font=dict(color="#E2E8F0"),
+                    yaxis_title="Session Net ($)",
+                    height=330,
+                    margin=dict(l=15, r=15, t=15, b=15),
+                    showlegend=False,
+                )
+                st.plotly_chart(fig_box, use_container_width=True)
+
+            with v_col2:
+                st.markdown("##### 🔥 Rivalry Correlation Matrix (Net Swing Co-Movement)")
+                piv_net = ledger_df.pivot_table(index="Session", columns="Player", values="Net", aggfunc="sum").reindex(columns=ROSTER)
+                if len(piv_net) >= 2:
+                    corr_mat = piv_net.corr().fillna(0.0).round(2)
+                    fig_hm = go.Figure(data=go.Heatmap(
+                        z=corr_mat.values,
+                        x=ROSTER,
+                        y=ROSTER,
+                        colorscale=[[0.0, "#F472B6"], [0.5, "#1E293B"], [1.0, "#00F5D4"]],
+                        zmin=-1.0,
+                        zmax=1.0,
+                        text=corr_mat.values,
+                        texttemplate="%{text}",
+                    ))
+                    fig_hm.update_layout(
+                        paper_bgcolor="rgba(0,0,0,0)",
+                        plot_bgcolor="rgba(17,24,39,0.65)",
+                        font=dict(color="#E2E8F0"),
+                        height=330,
+                        margin=dict(l=15, r=15, t=15, b=15),
+                    )
+                    st.plotly_chart(fig_hm, use_container_width=True)
+                else:
+                    st.info("Log at least 2 sessions to unlock the 6×6 Rivalry Correlation Heatmap.")
+
+            # Bankroll Projection Cone & Risk-of-Ruin Table
+            st.markdown("##### 📈 End-of-Season Projection Cone & Risk-of-Ruin Model")
+            rem_games = max(0, TOTAL_SEASON_GAMES - int(ledger_df["Session"].nunique()))
+            proj_rows = []
+            for _, r in stats_df.iterrows():
+                cur_br = r["_bankroll_num"]
+                mu = r["Avg Net ($)"]
+                sigma = max(r["_std_num"], 5.0)
+                exp_final = round(cur_br + mu * rem_games, 2)
+                cone_sd = sigma * math.sqrt(rem_games) if rem_games > 0 else 0.0
+                low_1sd = round(exp_final - cone_sd, 2)
+                high_1sd = round(exp_final + cone_sd, 2)
+                if rem_games == 0:
+                    ror_pct = 100.0 if cur_br < BUYIN_AMOUNT else 0.0
+                else:
+                    z_score = (BUYIN_AMOUNT - exp_final) / cone_sd if cone_sd > 0 else -10.0
+                    ror_pct = round(normal_cdf(z_score) * 100.0, 1)
+                proj_rows.append({
+                    "Player": r["Player"],
+                    "Current BR": f"${cur_br:.2f}",
+                    "Avg Net/Game": f"${mu:+.2f}",
+                    "Projected Final BR": f"${exp_final:.2f}",
+                    "1σ Range (Games Left)": f"${low_1sd:.2f} to ${high_1sd:.2f}",
+                    "Insolvency Risk (<$10)": f"{ror_pct:.1f}%",
+                })
+            st.dataframe(pd.DataFrame(proj_rows), use_container_width=True, hide_index=True)
         else:
             st.line_chart(prog_df.pivot(index="Stage", columns="Player", values="Bankroll"))
 
@@ -666,13 +895,13 @@ with tabs[0]:
             st.dataframe(ledger_df, use_container_width=True, hide_index=True)
 
 # ------------------------------------------
-# TAB 2: LIVE TABLE TOOLS (CLOCK, SIDE POTS, SEATS, 7-2)
+# TAB 2: LIVE TABLE TOOLS (CLOCK, SOUNDBOARD, SIDE POTS, SEATS)
 # ------------------------------------------
 with tabs[1]:
-    t_col1, t_col2 = st.columns([1.2, 1])
+    t_col1, t_col2 = st.columns([1.25, 1])
 
     with t_col1:
-        st.subheader("⏱️ 3-Hour Blind & Bomb-Pot Clock")
+        st.subheader("⏱️ 3-Hour Blind Clock & Table Soundboard")
         components.html(
             """
             <style>
@@ -681,7 +910,18 @@ with tabs[1]:
                     50% { box-shadow: 0 0 42px #F472B6; border-color: #F472B6; }
                     100% { box-shadow: 0 0 10px #00F5D4; border-color: #00F5D4; }
                 }
-                .flash-active { animation: pulseFlash 0.9s infinite; }
+                .flash-active { animation: pulseFlash 0.85s infinite; }
+                .sb-btn {
+                    background: #0F172A;
+                    color: #E2E8F0;
+                    border: 1px solid #38BDF8;
+                    border-radius: 8px;
+                    padding: 6px 10px;
+                    font-size: 0.76rem;
+                    font-weight: 700;
+                    cursor: pointer;
+                }
+                .sb-btn:hover { background: #1E293B; border-color: #00F5D4; color: #00F5D4; }
             </style>
             <div id="clock-shell" style="background:linear-gradient(135deg,#0F172A,#1E293B);border:2px solid #00F5D4;border-radius:16px;padding:18px;text-align:center;font-family:sans-serif;box-shadow:0 0 24px rgba(0,245,212,0.16);color:#E2E8F0;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -691,10 +931,19 @@ with tabs[1]:
                 <div id="clock-display" style="font-size:3.1rem;font-weight:900;font-family:monospace;color:#00F5D4;letter-spacing:0.06em;margin:6px 0;">03:00:00</div>
                 <div id="blinds-txt" style="font-size:1.12rem;font-weight:800;color:#F8FAFC;">Blinds: $0.05 / $0.10 (1 Red / 2 Red)</div>
                 <div id="rebuy-txt" style="font-size:0.86rem;color:#F472B6;margin-top:6px;">🟢 Rebuy Window Open (90m left)</div>
-                <div style="margin-top:14px;display:flex;gap:8px;justify-content:center;">
+                <div style="margin-top:12px;display:flex;gap:8px;justify-content:center;">
                     <button onclick="startClock()" style="background:#00F5D4;color:#05080F;border:none;border-radius:8px;padding:8px 16px;font-weight:800;cursor:pointer;">▶️ Start</button>
                     <button onclick="pauseClock()" style="background:#1E293B;color:#E2E8F0;border:1px solid #475569;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;">⏸️ Pause</button>
                     <button onclick="resetClock()" style="background:#1E293B;color:#F472B6;border:1px solid #F472B6;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer;">⏹️ Reset</button>
+                </div>
+                <div style="margin-top:14px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);">
+                    <div style="font-size:0.70rem;color:#94A3B8;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;">Table Alert Soundboard</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+                        <button class="sb-btn" onclick="playFx('bomb')">💣 Bomb Pot ($0.25)</button>
+                        <button class="sb-btn" onclick="playFx('rebuy')">🔒 Rebuys Closed</button>
+                        <button class="sb-btn" onclick="playFx('bounty')">🎯 7-2 Bounty!</button>
+                        <button class="sb-btn" onclick="playFx('orbit')">🚨 Final Orbit</button>
+                    </div>
                 </div>
             </div>
             <script>
@@ -704,8 +953,7 @@ with tabs[1]:
                 let isMuted = localStorage.getItem("poker_clock_muted") === "true";
 
                 function updateMuteBtn() {
-                    const btn = document.getElementById("mute-btn");
-                    btn.innerText = isMuted ? "🔇 Muted" : "🔊 Sound On";
+                    document.getElementById("mute-btn").innerText = isMuted ? "🔇 Muted" : "🔊 Sound On";
                 }
                 function toggleMute() {
                     isMuted = !isMuted;
@@ -713,25 +961,39 @@ with tabs[1]:
                     updateMuteBtn();
                 }
 
-                function triggerAlert(key, freq, dur) {
-                    if (announced[key]) return;
-                    announced[key] = true;
+                function playTone(freqs, dur = 0.25) {
                     const shell = document.getElementById("clock-shell");
                     shell.classList.add("flash-active");
-                    setTimeout(() => shell.classList.remove("flash-active"), 6000);
+                    setTimeout(() => shell.classList.remove("flash-active"), 3500);
                     if (isMuted) return;
                     try {
                         const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                        const osc = ctx.createOscillator();
-                        const gain = ctx.createGain();
-                        osc.type = "sine";
-                        osc.frequency.value = freq;
-                        osc.connect(gain);
-                        gain.connect(ctx.destination);
-                        osc.start();
-                        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
-                        osc.stop(ctx.currentTime + dur);
+                        freqs.forEach((f, i) => {
+                            const osc = ctx.createOscillator();
+                            const gain = ctx.createGain();
+                            osc.type = "triangle";
+                            osc.frequency.value = f;
+                            osc.connect(gain);
+                            gain.connect(ctx.destination);
+                            const start = ctx.currentTime + i * 0.16;
+                            osc.start(start);
+                            gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+                            osc.stop(start + dur);
+                        });
                     } catch (e) {}
+                }
+
+                function playFx(type) {
+                    if (type === "bomb") playTone([440, 660, 880], 0.35);
+                    if (type === "rebuy") playTone([520, 390], 0.4);
+                    if (type === "bounty") playTone([587, 784, 1046], 0.3);
+                    if (type === "orbit") playTone([880, 880, 660], 0.45);
+                }
+
+                function triggerAlert(key, freqs) {
+                    if (announced[key]) return;
+                    announced[key] = true;
+                    playTone(freqs, 0.45);
                 }
 
                 function getElapsed() {
@@ -762,7 +1024,7 @@ with tabs[1]:
                         banner.style.color = "#F472B6";
                         blinds.innerText = "Blinds: $0.25 / $0.50 (Final Orbit)";
                         rebuy.innerText = "🔒 Rebuys Closed";
-                        triggerAlert("end", 660, 0.8);
+                        triggerAlert("end", [880, 880, 660]);
                     } else if (elapsedMins < 60) {
                         banner.innerText = "LEVEL 1 • HOUR 1 (100 BB DEEP)";
                         banner.style.color = "#38BDF8";
@@ -772,19 +1034,19 @@ with tabs[1]:
                         banner.innerText = "LEVEL 2 • HOUR 2 (💣 $0.25 BOMB POT AT START)";
                         banner.style.color = "#00F5D4";
                         blinds.innerText = "Blinds: $0.10 / $0.20 (2 Red / 4 Red)";
-                        triggerAlert("h2", 880, 0.6);
+                        triggerAlert("h2", [440, 660, 880]);
                         if (elapsedMins < 90) {
                             rebuy.innerText = `🟢 Rebuy Window Open (${Math.ceil(90 - elapsedMins)}m left)`;
                         } else {
                             rebuy.innerText = "🔒 Rebuy Window Closed (90m Passed)";
-                            triggerAlert("rebuy", 520, 0.5);
+                            triggerAlert("rebuy", [520, 390]);
                         }
                     } else {
                         banner.innerText = "LEVEL 3 • HOUR 3 (💣 $0.25 BOMB POT + COLOR UP REDS)";
                         banner.style.color = "#C084FC";
                         blinds.innerText = "Blinds: $0.25 / $0.50 (1 Blue / 2 Blue)";
                         rebuy.innerText = "🔒 Rebuy Window Closed";
-                        triggerAlert("h3", 880, 0.6);
+                        triggerAlert("h3", [440, 660, 880]);
                     }
                 }
 
@@ -821,7 +1083,7 @@ with tabs[1]:
                 render();
             </script>
             """,
-            height=250,
+            height=305,
         )
 
         st.markdown("---")
@@ -837,12 +1099,21 @@ with tabs[1]:
             st.dataframe(pd.DataFrame(pots_result), use_container_width=True, hide_index=True)
 
         st.markdown("---")
-        st.subheader("🎯 Live 7-2 Bounty & Highlight Logger")
-        hl_type = st.selectbox("Event Type", ["7-2 Offsuit Bounty Win ($0.25/player)", "Monster Hand / Cooler Highlight"])
+        st.subheader("🎯 Live 7-2 Bounty & Hall of Fame Logger")
+        hl_type = st.selectbox("Event Type", [
+            "7-2 Offsuit Bounty Win ($0.25/player)",
+            "Hall of Fame Pot / Bad Beat Legend",
+            "General Table Highlight"
+        ])
         hl_note = st.text_input("Quick Details", placeholder="e.g., Shoved 7♠2♦ on the river and got folds!")
         if st.button("Post Highlight to League Feed", use_container_width=True):
-            prefix = "[7-2 BOUNTY] 🎯" if hl_type.startswith("7-2") else "[HIGHLIGHT] 🔥"
-            detail = hl_note.strip() if hl_note.strip() else "Took down the pot with the 7-2 hammer!"
+            if hl_type.startswith("7-2"):
+                prefix = "[7-2 BOUNTY] 🎯"
+            elif hl_type.startswith("Hall"):
+                prefix = "[HALL_OF_FAME] 🏆"
+            else:
+                prefix = "[HIGHLIGHT] 🔥"
+            detail = hl_note.strip() if hl_note.strip() else "Took down a legendary pot!"
             existing_chat = load_chat()
             new_row = pd.DataFrame([{
                 "Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
@@ -850,7 +1121,7 @@ with tabs[1]:
                 "Message": f"{prefix} {detail}",
             }])
             conn.update(worksheet="Chat", data=pd.concat([existing_chat, new_row], ignore_index=True))
-            st.success("Logged to Leaderboard & League Chat!")
+            st.success("Logged to Leaderboard, Hall of Fame & League Chat!")
             st.rerun()
 
     with t_col2:
@@ -889,7 +1160,7 @@ with tabs[1]:
         st.dataframe(host_df, use_container_width=True, hide_index=True)
 
 # ------------------------------------------
-# TAB 3: SCOUTING, PLAYER CARDS & WHAT-IF
+# TAB 3: SCOUTING, PROP BETS & WHAT-IF
 # ------------------------------------------
 with tabs[2]:
     st.subheader("🪪 Player Scouting Profile Card")
@@ -899,9 +1170,46 @@ with tabs[2]:
 
     sc_c1, sc_c2, sc_c3, sc_c4 = st.columns(4)
     sc_c1.markdown(f'<div class="hud-card"><div class="hud-label">Rank & Bankroll</div><div class="hud-val">#{s_rank} • ${s_row["Bankroll ($)"]:.2f}</div></div>', unsafe_allow_html=True)
-    sc_c2.markdown(f'<div class="hud-card"><div class="hud-label">ROI & Hourly</div><div class="hud-val">{s_row["ROI (%)"]:.1f}% • ${s_row["$/Hr"]:.2f}/hr</div></div>', unsafe_allow_html=True)
+    sc_c2.markdown(f'<div class="hud-card"><div class="hud-label">Elo & Hourly</div><div class="hud-val">{s_row["Elo"]} • ${s_row["$/Hr"]:.2f}/hr</div></div>', unsafe_allow_html=True)
     sc_c3.markdown(f'<div class="hud-card"><div class="hud-label">Profit Factor & Sharpe</div><div class="hud-val-white">{s_row["Profit Factor"]}x • {s_row["Sharpe"]}</div></div>', unsafe_allow_html=True)
-    sc_c4.markdown(f'<div class="hud-card-pink"><div class="hud-label">Max Drawdown & Survival</div><div class="hud-val-pink">-${s_row["Max DD ($)"]:.2f} • {s_row["Survival (%)" if "Survival (%)" in s_row else "Survival %"]:.0f}%</div></div>', unsafe_allow_html=True)
+    sc_c4.markdown(f'<div class="hud-card-pink"><div class="hud-label">Max Drawdown & Survival</div><div class="hud-val-pink">-${s_row["Max DD ($)"]:.2f} • {s_row["Survival %"]:.0f}%</div></div>', unsafe_allow_html=True)
+
+    st.markdown("---")
+    st.subheader("🤝 Side-Bet & Prop Escrow Ledger")
+    st.caption("Lock in head-to-head season side wagers or table props. Settled props are tracked here for end-of-season reconciliation.")
+    pr_c1, pr_c2 = st.columns([1, 1.3])
+    with pr_c1:
+        pa_sel = st.selectbox("Side A", ROSTER, index=0, key="prop_a")
+        pb_sel = st.selectbox("Side B", ROSTER, index=1, key="prop_b")
+        p_stake = st.number_input("Virtual Stake ($)", min_value=1.0, max_value=50.0, value=5.0, step=1.0)
+        p_terms = st.text_input("Prop Terms", placeholder="e.g., Higher Season 1 final bankroll")
+        if st.button("Lock In Side Bet", use_container_width=True, type="primary"):
+            if pa_sel != pb_sel and p_terms.strip():
+                pid = f"P{len(prop_list) + 1}"
+                msg = f"[PROP_OPEN] ID={pid} | A={pa_sel} | B={pb_sel} | Stake={p_stake:.2f} | Terms={p_terms.strip()}"
+                new_p = pd.DataFrame([{"Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"), "Player": user, "Message": msg}])
+                conn.update(worksheet="Chat", data=pd.concat([chat_df, new_p], ignore_index=True))
+                st.success(f"Prop {pid} locked in!")
+                st.rerun()
+            else:
+                st.warning("Pick two distinct players and enter prop terms.")
+
+    with pr_c2:
+        if not prop_list:
+            st.info("No active side bets logged yet.")
+        else:
+            st.dataframe(pd.DataFrame(prop_list), use_container_width=True, hide_index=True)
+            open_props = [p for p in prop_list if p["Status"] == "🟡 Open"]
+            if open_props:
+                set_c1, set_c2, set_c3 = st.columns([1, 1, 1])
+                sel_pid = set_c1.selectbox("Settle ID", [p["ID"] for p in open_props])
+                target_p = next(p for p in open_props if p["ID"] == sel_pid)
+                win_choice = set_c2.selectbox("Winner", [target_p["Player A"], target_p["Player B"], "Push/Void"])
+                if set_c3.button("Mark Settled", use_container_width=True):
+                    msg = f"[PROP_SETTLED] ID={sel_pid} | Winner={win_choice}"
+                    new_s = pd.DataFrame([{"Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"), "Player": user, "Message": msg}])
+                    conn.update(worksheet="Chat", data=pd.concat([chat_df, new_s], ignore_index=True))
+                    st.rerun()
 
     st.markdown("---")
     st.subheader("🔮 Championship 'What-If' Scenario Simulator")
@@ -1070,9 +1378,37 @@ with tabs[3]:
         st.dataframe(rankings_df, use_container_width=True, hide_index=True)
 
 # ------------------------------------------
-# TAB 5: CHIPS, DECKS & HOUSE RULES
+# TAB 5: HALL OF FAME & LEAGUE LORE
 # ------------------------------------------
 with tabs[4]:
+    st.subheader("🏆 Hall of Fame, Record Book & 7-2 Bounty Wall")
+    st.caption("Permanent league archive of single-night records, historic 7-2 offsuit bluffs, and legendary coolers.")
+
+    if not ledger_df.empty:
+        best_single = ledger_df.sort_values(by="Net", ascending=False).iloc[0]
+        worst_single = ledger_df.sort_values(by="Net", ascending=True).iloc[0]
+        highest_stack = ledger_df.sort_values(by="CashOut", ascending=False).iloc[0]
+        r1, r2, r3 = st.columns(3)
+        r1.markdown(f'<div class="hof-card"><div class="hud-label">🚀 All-Time Single-Night Profit</div><div class="hud-val">{best_single["Player"]} (+${best_single["Net"]:.2f})</div><div style="font-size:0.8rem;color:#CBD5E1;">{best_single["Session"]}</div></div>', unsafe_allow_html=True)
+        r2.markdown(f'<div class="hof-card"><div class="hud-label">💰 Largest Ending Chip Stack</div><div class="hud-val">{highest_stack["Player"]} (${highest_stack["CashOut"]:.2f})</div><div style="font-size:0.8rem;color:#CBD5E1;">{highest_stack["Session"]}</div></div>', unsafe_allow_html=True)
+        r3.markdown(f'<div class="hof-card"><div class="hud-label">🥶 Biggest Single-Night Cooler</div><div class="hud-val-pink">{worst_single["Player"]} (${worst_single["Net"]:+.2f})</div><div style="font-size:0.8rem;color:#CBD5E1;">{worst_single["Session"]}</div></div>', unsafe_allow_html=True)
+
+    st.markdown("#### 📜 Logged 7-2 Bounties & Legendary Hands")
+    if not hof_list:
+        st.info("No Hall of Fame pots or 7-2 bounties logged yet. Use the logger in 'Live Table Tools' whenever someone takes down a pot with 7-2 offsuit!")
+    else:
+        for item in reversed(hof_list):
+            st.markdown(f"""
+            <div class="hof-card">
+                <div style="font-size:0.78rem;color:#FBBF24;font-weight:700;">{item["Category"]} • {item["Player"]} • {item["Timestamp"]}</div>
+                <div style="font-size:0.96rem;color:#F8FAFC;margin-top:4px;">{item["Details"]}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+# ------------------------------------------
+# TAB 6: CHIPS, DECKS & HOUSE RULES
+# ------------------------------------------
+with tabs[5]:
     st.subheader("Starting Stack & Chip Denominations ($10.00 Buy-In)")
     chip_cols = st.columns(5)
     for idx, spec in enumerate(CHIP_SPECS):
@@ -1114,9 +1450,9 @@ with tabs[4]:
         st.dataframe(pd.DataFrame(deck_stats), use_container_width=True, hide_index=True)
 
 # ------------------------------------------
-# TAB 6: LEAGUE CHAT
+# TAB 7: LEAGUE CHAT
 # ------------------------------------------
-with tabs[5]:
+with tabs[6]:
     st.subheader("League Comms & Trash Talk")
     chat_col1, chat_col2 = st.columns([4, 1])
     with chat_col1:
@@ -1141,7 +1477,7 @@ with tabs[5]:
             sender = str(row.get("Player", ""))
             msg_body = str(row.get("Message", ""))
             badge = " 👑" if sender == chip_leader and not ledger_df.empty else ""
-            is_special = any(tag in msg_body for tag in ["[7-2 BOUNTY]", "[HIGHLIGHT]", "[BAILOUT_"])
+            is_special = any(tag in msg_body for tag in ["[7-2 BOUNTY]", "[HIGHLIGHT]", "[HALL_OF_FAME]", "[PROP_", "[BAILOUT_"])
             css_cls = "chat-bounty" if is_special else "chat-msg"
             st.markdown(f"""
             <div class="{css_cls}">
@@ -1151,10 +1487,10 @@ with tabs[5]:
             """, unsafe_allow_html=True)
 
 # ------------------------------------------
-# TAB 7: COMMISSIONER ADMIN, BAILOUTS & EXPORT
+# TAB 8: COMMISSIONER ADMIN, BAILOUTS & RECAP
 # ------------------------------------------
 if is_admin:
-    with tabs[6]:
+    with tabs[7]:
         st.subheader("🛡️ End-of-Night Chip Audit & Session Logger")
         st.caption("Enter each player's physical chip counts at cash-out. The audit engine verifies both dollar zero-sum balance and physical chip inventory before saving.")
 
@@ -1265,25 +1601,30 @@ if is_admin:
             )
 
         st.markdown("---")
-        st.subheader("📲 One-Click iMessage Recap Generator")
+        st.subheader("📲 Automated Power Rankings & iMessage Recap")
         if ledger_df.empty:
-            st.caption("Once Session 1 is committed above, a ready-to-copy iMessage recap for 'Poker fellas' will appear here.")
+            st.caption("Once Session 1 is committed above, a ready-to-copy iMessage recap with automated power rankings will appear here.")
         else:
             last_session = ledger_df["Session"].iloc[-1]
             last_df = ledger_df[ledger_df["Session"] == last_session].sort_values(by="Net", ascending=False)
             top_winner = last_df.iloc[0]
             biggest_cooler = last_df.iloc[-1]
-            top3 = stats_df.head(3)
+
+            pr_lines = []
+            for rank_i, r in stats_df.iterrows():
+                mv = r["Move"]
+                pr_lines.append(
+                    f"{rank_i}. {r['Player']} ({mv}) — ${r['Bankroll ($)']:.2f} | Elo {r['Elo']} | {r['Games']}"
+                )
+            pr_block = "\n".join(pr_lines)
 
             recap_text = (
                 f"♠️ {last_session} RECAP ♠️\n"
                 f"Host: {last_df['Host'].iloc[0]} | Date: {last_df['Date'].iloc[0]}\n\n"
                 f"🏆 Top Earner: {top_winner['Player']} ({top_winner['Net']:+.2f})\n"
                 f"🥶 Biggest Cooler: {biggest_cooler['Player']} ({biggest_cooler['Net']:+.2f})\n\n"
-                f"📊 TOP 3 STANDINGS:\n"
-                f"1. {top3.iloc[0]['Player']} — ${top3.iloc[0]['Bankroll ($)']:.2f} ({top3.iloc[0]['Games']})\n"
-                f"2. {top3.iloc[1]['Player']} — ${top3.iloc[1]['Bankroll ($)']:.2f} ({top3.iloc[1]['Games']})\n"
-                f"3. {top3.iloc[2]['Player']} — ${top3.iloc[2]['Bankroll ($)']:.2f} ({top3.iloc[2]['Games']})\n\n"
+                f"📊 POWER RANKINGS & STANDINGS:\n"
+                f"{pr_block}\n\n"
                 f"Live HUD & Odds: https://pokerleaguetracker.streamlit.app"
             )
             st.code(recap_text, language="text")
