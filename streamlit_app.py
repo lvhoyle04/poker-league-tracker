@@ -255,7 +255,7 @@ def render_chip_svg(fill: str, ring: str, text_color: str, label: str, sublabel:
 
 
 def render_playing_cards_html(cards: list, hidden: bool = False) -> str:
-    """Renders crisp inline SVG playing cards for the AI Practice Table."""
+    """Renders crisp inline SVG playing cards without Markdown 4-space code-block triggers."""
     suit_symbols = {"s": "♠", "h": "♥", "d": "♦", "c": "♣"}
     suit_colors = {"s": "#0F172A", "h": "#DC2626", "d": "#2563EB", "c": "#059669"}
     rank_labels = {14: "A", 13: "K", 12: "Q", 11: "J", 10: "10"}
@@ -266,28 +266,14 @@ def render_playing_cards_html(cards: list, hidden: bool = False) -> str:
     svgs = []
     for c in cards:
         if hidden:
-            svgs.append("""
-            <svg width="58" height="82" viewBox="0 0 60 84" style="margin:0 4px;">
-                <rect x="2" y="2" width="56" height="80" rx="7" fill="#1E293B" stroke="#00F5D4" stroke-width="2"/>
-                <rect x="7" y="7" width="46" height="70" rx="4" fill="none" stroke="#38BDF8" stroke-width="1" stroke-dasharray="4 3"/>
-                <text x="30" y="47" text-anchor="middle" fill="#00F5D4" font-size="18" font-family="sans-serif">♠</text>
-            </svg>
-            """)
+            svgs.append('<svg width="58" height="82" viewBox="0 0 60 84" style="margin:0 4px;"><rect x="2" y="2" width="56" height="80" rx="7" fill="#1E293B" stroke="#00F5D4" stroke-width="2"/><rect x="7" y="7" width="46" height="70" rx="4" fill="none" stroke="#38BDF8" stroke-width="1" stroke-dasharray="4 3"/><text x="30" y="47" text-anchor="middle" fill="#00F5D4" font-size="18" font-family="sans-serif">♠</text></svg>')
         else:
             r_val, s_char = c
             r_txt = rank_labels.get(r_val, str(r_val))
             s_sym = suit_symbols[s_char]
             s_col = suit_colors[s_char]
-            svgs.append(f"""
-            <svg width="58" height="82" viewBox="0 0 60 84" style="margin:0 4px;">
-                <rect x="2" y="2" width="56" height="80" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>
-                <text x="10" y="21" fill="{s_col}" font-size="14" font-weight="bold" font-family="sans-serif">{r_txt}</text>
-                <text x="10" y="35" fill="{s_col}" font-size="13" font-family="sans-serif">{s_sym}</text>
-                <text x="32" y="58" text-anchor="middle" fill="{s_col}" font-size="26" font-family="sans-serif">{s_sym}</text>
-            </svg>
-            """)
+            svgs.append(f'<svg width="58" height="82" viewBox="0 0 60 84" style="margin:0 4px;"><rect x="2" y="2" width="56" height="80" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/><text x="10" y="21" fill="{s_col}" font-size="14" font-weight="bold" font-family="sans-serif">{r_txt}</text><text x="10" y="35" fill="{s_col}" font-size="13" font-family="sans-serif">{s_sym}</text><text x="32" y="58" text-anchor="middle" fill="{s_col}" font-size="26" font-family="sans-serif">{s_sym}</text></svg>')
     return f'<div style="display:flex;justify-content:center;align-items:center;flex-wrap:wrap;">{"".join(svgs)}</div>'
-
 
 def build_starting_hand_matrix_html() -> str:
     ranks = ["A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2"]
