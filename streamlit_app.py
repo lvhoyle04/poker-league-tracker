@@ -8,6 +8,7 @@ from streamlit_gsheets import GSheetsConnection
 
 try:
     import plotly.graph_objects as go
+    import plotly.express as px
     HAS_PLOTLY = True
 except ImportError:
     HAS_PLOTLY = False
@@ -483,8 +484,14 @@ def compute_previous_ranks(ledger: pd.DataFrame, bailouts: dict) -> dict:
 
 def run_monte_carlo_title_sim(stats_df: pd.DataFrame, rem_games: int, trials: int = 5000) -> pd.DataFrame:
     """Simulates remaining games zero-sum across all 6 players to compute Title %, Top 2 %, and Wooden Spoon %."""
-    rng = random.Random(42)
     players = stats_df["Player"].tolist()
+    if stats_df["_games_num"].sum() == 0:
+        return pd.DataFrame([
+            {"Player": p, "Title Win %": 16.7, "Top 2 Finish %": 33.3, "Wooden Spoon (6th) %": 16.7}
+            for p in players
+        ])
+
+    rng = random.Random(42)
     cur_br = dict(zip(stats_df["Player"], stats_df["_bankroll_num"]))
     cur_games = dict(zip(stats_df["Player"], stats_df["_games_num"]))
     cur_best = dict(zip(stats_df["Player"], stats_df["_best_num"]))
@@ -1696,7 +1703,6 @@ if is_admin:
                 new_entries_df = pd.DataFrame(audit_rows)
                 combined_df = pd.concat([ledger_df, new_entries_df], ignore_index=True)
                 conn.update(worksheet="Ledger", data=combined_df)
-                # Reset live rebuy tracker for next session
                 if sum(live_rebuys_map.values()) > 0:
                     reset_r = pd.DataFrame([{"Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"), "Player": user, "Message": "[REBUY_RESET] Live rebuy counters cleared after session commit"}])
                     conn.update(worksheet="Chat", data=pd.concat([chat_df, reset_r], ignore_index=True))
