@@ -1,5 +1,4 @@
 import streamlit as st
-from datetime import datetime
 
 st.set_page_config(
     page_title="Season 1 Poker League HUD",
@@ -17,6 +16,7 @@ from league_data import (
     load_ledger,
     load_chat,
     append_chat_row,
+    record_player_login,
     parse_chat_metadata,
     compute_deep_player_stats,
 )
@@ -26,6 +26,7 @@ from app_pages.night_control import render_night_control
 from app_pages.ai_practice import render_ai_practice
 from app_pages.player_locker import render_player_locker
 from app_pages.season_and_rules import render_season_and_rules
+from app_pages.admin_vault import render_admin_vault
 
 st.markdown(PWA_AND_NEON_CSS, unsafe_allow_html=True)
 ensure_state(ROSTER)
@@ -52,6 +53,7 @@ if not st.session_state.authenticated_user:
             if str(pin_input) == str(player_record.get("pin", "")):
                 st.session_state.authenticated_user = selected_player
                 st.session_state.is_admin = bool(player_record.get("is_admin", False))
+                record_player_login(get_gsheets_conn(), selected_player)
                 st.rerun()
             else:
                 st.error("Invalid PIN. Check with Commissioner Lukas.")
@@ -181,6 +183,11 @@ pages = [
     st.Page(render_player_locker, title="My Player Locker", icon="🪪", url_path="player-locker"),
     st.Page(render_season_and_rules, title="Season Finale & Rules", icon="🏁", url_path="season-rules"),
 ]
+
+if is_admin:
+    pages.append(
+        st.Page(render_admin_vault, title="Admin Vault", icon="🔒", url_path="admin-vault")
+    )
 
 pg = st.navigation(pages, position="top")
 pg.run()
