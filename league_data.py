@@ -1,8 +1,9 @@
 import math
 import random
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
-from datetime import datetime
 from streamlit_gsheets import GSheetsConnection
 
 ROSTER = ["Lukas", "Brenden", "Wes", "Caleb", "Jackson", "Daniel"]
@@ -32,6 +33,14 @@ CHIP_SPECS = [
     {"name": "Black", "val": 5.00, "start_qty": 0, "total_case": 50, "fill": "#1E293B", "ring": "#00F5D4", "text": "#00F5D4"},
     {"name": "White (All-In)", "val": 0.00, "start_qty": 1, "total_case": 6, "fill": "#F8FAFC", "ring": "#38BDF8", "text": "#0F172A"},
 ]
+
+
+def now_local_str() -> str:
+    try:
+        dt = datetime.now(ZoneInfo("America/New_York"))
+    except Exception:
+        dt = datetime.now()
+    return dt.strftime("%Y-%m-%d %I:%M %p")
 
 
 def fmt_signed_usd(val: float) -> str:
@@ -102,9 +111,77 @@ def load_chat(conn) -> pd.DataFrame:
         return pd.DataFrame(columns=["Timestamp", "Player", "Message"])
 
 
+def load_logins(conn) -> tuple:
+    """Reads the dedicated 'Logins' tab. Returns (df, sheet_exists_bool)."""
+    expected_cols = ["Timestamp", "Player", "Event"]
+    try:
+        df = conn.read(worksheet="Logins", ttl=5)
+        if df is None or df.empty:
+            return pd.DataFrame(columns=expected_cols), True
+        df = df.dropna(how="all")
+        for col in expected_cols:
+            if col not in df.columns:
+                df[col] = ""
+        return df[expected_cols], True
+    except Exception:
+        return pd.DataFrame(columns=expected_cols), False
+
+
+def record_player_login(conn, player: str) -> None:
+    """Appends a login timestamp to the dedicated 'Logins' tab without touching Chat."""
+    try:
+        existing_df, ready = load_logins(conn)
+        if not ready:
+            return
+        new_row = pd.DataFrame([{
+            "Timestamp": now_local_str(),
+            "Player": player,
+            "Event": "PIN Unlock",
+        }])
+        conn.update(worksheet="Logins", data=pd.concat([existing_df, new_row], ignore_index=True))
+    except Exception:
+        pass
+
+
+def clear_login_logs(conn, login_df: pd.DataFrame, target_player: str = None) -> int:
+    """Removes login rows for a single player (or all players) from the 'Logins' tab."""
+    expected_cols = ["Timestamp", "Player", "Event"]
+    if login_df.empty:
+        return 0
+    if target_player:
+        mask = login_df["Player"].fillna("").astype(str) == str(target_player)
+        removed = int(mask.sum())
+        if removed == 0:
+            return 0
+        cleaned = login_df[~mask].reset_index(drop=True)
+    else:
+        removed = len(login_df)
+        cleaned = pd.DataFrame(columns=expected_cols)
+    conn.update(worksheet="Logins", data=cleaned)
+    return removed
+
+
+def compute_login_summary(login_df: pd.DataFrame) -> pd.DataFrame:
+    """Aggregates per-player login counts, traffic share, and first/last seen timestamps."""
+    total_all = len(login_df) if not login_df.empty else 0
+    rows = []
+    for p in ROSTER:
+        p_df = login_df[login_df["Player"].astype(str) == p] if not login_df.empty else pd.DataFrame()
+        cnt = len(p_df)
+        share_pct = round((cnt / total_all * 100.0), 1) if total_all > 0 else 0.0
+        rows.append({
+            "Player": p,
+            "Total Logins": cnt,
+            "Share (%)": share_pct,
+            "Last Seen": str(p_df["Timestamp"].iloc[-1]) if cnt > 0 else "Never",
+            "First Seen": str(p_df["Timestamp"].iloc[0]) if cnt > 0 else "—",
+        })
+    return pd.DataFrame(rows).sort_values(by=["Total Logins", "Player"], ascending=[False, True]).reset_index(drop=True)
+
+
 def append_chat_row(conn, chat_df: pd.DataFrame, player: str, message: str) -> None:
     new_row = pd.DataFrame([{
-        "Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
+        "Timestamp": now_local_str(),
         "Player": player,
         "Message": message,
     }])
@@ -115,7 +192,7 @@ def delete_ai_session_row(conn, chat_df: pd.DataFrame, timestamp: str, player: s
     """Removes the first matching [AI_SESSION] row from Chat and syncs Google Sheets."""
     if chat_df.empty:
         return False
-    msg_col = chat_df["Message"].astype(str)
+    msg_col = chat_df["Message"].fillna("").astype(str)
     mask = (
         (chat_df["Timestamp"].astype(str) == str(timestamp))
         & msg_col.str.startswith("[AI_SESSION]")
@@ -135,7 +212,7 @@ def delete_early_cashout_row(conn, chat_df: pd.DataFrame, timestamp: str, player
     """Removes the first matching [EARLY_CASHOUT] row from Chat and syncs Google Sheets."""
     if chat_df.empty:
         return False
-    msg_col = chat_df["Message"].astype(str)
+    msg_col = chat_df["Message"].fillna("").astype(str)
     mask = (
         (chat_df["Timestamp"].astype(str) == str(timestamp))
         & msg_col.str.startswith("[EARLY_CASHOUT]")
@@ -161,11 +238,14 @@ def parse_chat_metadata(chat_df: pd.DataFrame):
     deck_notes = []
     latest_menu = "No menu posted yet for the upcoming session."
 
+    empty_ai_df = pd.DataFrame(
+        columns=["Timestamp", "Player", "Table Lineup", "Hands", "Won", "Net ($)", "VPIP %", "PFR %", "Flop C-Bet %", "WTSD %", "Won at SD %", "Outcome"]
+    )
+
     if chat_df.empty:
         return (
             bounties, rsvps, bailouts, [], [], live_rebuys, latest_menu,
-            pd.DataFrame(columns=["Timestamp", "Player", "Table Lineup", "Hands", "Won", "Net ($)", "VPIP %", "PFR %", "Flop C-Bet %", "WTSD %", "Won at SD %", "Outcome"]),
-            early_cashouts, deck_notes,
+            empty_ai_df, early_cashouts, deck_notes,
         )
 
     for idx, row in chat_df.iterrows():
@@ -260,9 +340,7 @@ def parse_chat_metadata(chat_df: pd.DataFrame):
         except Exception:
             continue
 
-    ai_df = pd.DataFrame(ai_sessions) if ai_sessions else pd.DataFrame(
-        columns=["Timestamp", "Player", "Table Lineup", "Hands", "Won", "Net ($)", "VPIP %", "PFR %", "Flop C-Bet %", "WTSD %", "Won at SD %", "Outcome"]
-    )
+    ai_df = pd.DataFrame(ai_sessions) if ai_sessions else empty_ai_df
     return (
         bounties, rsvps, bailouts, list(props.values()), hof_entries,
         live_rebuys, latest_menu, ai_df, early_cashouts, deck_notes,
