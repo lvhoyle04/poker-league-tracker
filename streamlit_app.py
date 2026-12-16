@@ -1909,7 +1909,7 @@ with tabs[2]:
             if not hand["finished"] and not hero_p["folded"] and not hero_p["all_in"]:
                 to_call = round(max(0.0, hand["current_bet"] - hero_p["bet"]), 2)
                 hero_stack = st.session_state.sim_seats[0]["stack"]
-                st.markdown(f"**Your Turn** — Stack: `${hero_stack:.2f}` \vert{} To Call: `${to_call:.2f}`")
+                st.markdown(f"**Your Turn** — Stack: `${hero_stack:.2f}` | To Call: `${to_call:.2f}`")
 
                 act_c1, act_c2, act_c3, act_c4 = st.columns(4)
                 if act_c1.button("Fold", use_container_width=True):
