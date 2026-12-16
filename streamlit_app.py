@@ -1,4 +1,5 @@
-import math
+import random
+import time
 import pandas as pd
 import streamlit as st
 from datetime import datetime
@@ -22,7 +23,6 @@ st.set_page_config(
 
 NEON_CSS = """
 <style>
-    /* Global dark obsidian & neon accents */
     .stApp {
         background: radial-gradient(circle at top right, #0F172A 0%, #070B14 55%, #05080F 100%);
         color: #E2E8F0;
@@ -41,9 +41,8 @@ NEON_CSS = """
     .neon-sub {
         color: #94A3B8;
         font-size: 0.9rem;
-        margin-bottom: 1.2rem;
+        margin-bottom: 1.0rem;
     }
-    /* Glowing HUD Metric Cards */
     .hud-card {
         background: rgba(17, 24, 39, 0.85);
         border: 1px solid rgba(0, 245, 212, 0.28);
@@ -82,7 +81,6 @@ NEON_CSS = """
         font-weight: 700;
         color: #F8FAFC;
     }
-    /* Chip Grid */
     .chip-box {
         background: rgba(15, 23, 42, 0.9);
         border: 1px solid rgba(56, 189, 248, 0.25);
@@ -90,10 +88,39 @@ NEON_CSS = """
         padding: 12px;
         text-align: center;
     }
-    /* Chat Bubbles */
+    .seat-card {
+        background: rgba(15, 23, 42, 0.92);
+        border: 1px solid rgba(0, 245, 212, 0.35);
+        border-radius: 10px;
+        padding: 10px 12px;
+        text-align: center;
+        margin-bottom: 8px;
+    }
+    .clock-box {
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.9));
+        border: 2px solid #00F5D4;
+        border-radius: 16px;
+        padding: 20px;
+        text-align: center;
+        box-shadow: 0 0 28px rgba(0, 245, 212, 0.18);
+    }
+    .clock-time {
+        font-size: 3.1rem;
+        font-weight: 900;
+        font-family: monospace;
+        color: #00F5D4;
+        letter-spacing: 0.06em;
+    }
     .chat-msg {
         background: rgba(17, 24, 39, 0.9);
         border-left: 3px solid #00F5D4;
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin-bottom: 8px;
+    }
+    .chat-bounty {
+        background: rgba(30, 27, 75, 0.92);
+        border-left: 4px solid #F472B6;
         border-radius: 8px;
         padding: 10px 14px;
         margin-bottom: 8px;
@@ -104,15 +131,15 @@ NEON_CSS = """
         font-weight: 600;
         margin-bottom: 3px;
     }
-    /* Tabs styling */
     .stTabs [data-baseweb="tab-list"] {
         gap: 6px;
+        flex-wrap: wrap;
     }
     .stTabs [data-baseweb="tab"] {
         background-color: #111827;
         border-radius: 8px 8px 0 0;
         border: 1px solid rgba(148, 163, 184, 0.2);
-        padding: 8px 14px;
+        padding: 8px 13px;
         color: #CBD5E1;
     }
     .stTabs [aria-selected="true"] {
@@ -128,6 +155,7 @@ st.markdown(NEON_CSS, unsafe_allow_html=True)
 # 2. CONSTANTS & VECTOR GRAPHICS HELPERS
 # ==========================================
 ROSTER = ["Lukas", "Brenden", "Wes", "Caleb", "Jackson", "Daniel"]
+CHARTER_URL = "https://docs.google.com/document/d/1R8M-vG02UV5Y5ZSwczSabpP0HGThGe4ZSJuEXSGdRGs/edit"
 STARTING_BANKROLL = 100.00
 BUYIN_AMOUNT = 10.00
 SESSION_HOURS = 3.0
@@ -164,16 +192,53 @@ def render_chip_svg(fill: str, ring: str, text_color: str, label: str, sublabel:
     """
 
 
+def build_starting_hand_matrix_html() -> str:
+    ranks = ["A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2"]
+    premium = {"AA", "KK", "QQ", "JJ", "TT", "AKs", "AQs", "AJs", "KQs", "AKo", "AQo"}
+    strong = {"99", "88", "77", "ATs", "KJs", "KTs", "QJs", "QTs", "JTs", "AJo", "KQo"}
+    playable = {
+        "66", "55", "44", "33", "22", "A9s", "A8s", "A7s", "A6s", "A5s", "A4s", "A3s", "A2s",
+        "K9s", "Q9s", "J9s", "T9s", "98s", "87s", "76s", "65s", "54s", "ATo", "KJo", "QJo", "JTo"
+    }
+
+    html = '<div style="overflow-x:auto;"><table style="border-collapse:collapse;width:100%;font-family:monospace;font-size:0.78rem;text-align:center;">'
+    for r_i, r1 in enumerate(ranks):
+        html += "<tr>"
+        for c_i, r2 in enumerate(ranks):
+            if r_i == c_i:
+                hand = f"{r1}{r2}"
+            elif r_i < c_i:
+                hand = f"{r1}{r2}s"
+            else:
+                hand = f"{r2}{r1}o"
+
+            if hand == "72o":
+                bg, fg, border = "#F472B6", "#05080F", "2px solid #FFFFFF"
+            elif hand in premium:
+                bg, fg, border = "#00F5D4", "#05080F", "1px solid #0F172A"
+            elif hand in strong:
+                bg, fg, border = "#0284C7", "#F8FAFC", "1px solid #0F172A"
+            elif hand in playable:
+                bg, fg, border = "#1E293B", "#38BDF8", "1px solid #0F172A"
+            else:
+                bg, fg, border = "#0B1120", "#64748B", "1px solid #0F172A"
+
+            html += f'<td style="background:{bg};color:{fg};border:{border};padding:6px 4px;font-weight:700;">{hand}</td>'
+        html += "</tr>"
+    html += "</table></div>"
+    return html
+
+
 # ==========================================
-# 3. GOOGLE SHEETS CONNECTION & DATA HELPERS
+# 3. GOOGLE SHEETS CONNECTION & ANALYTICS
 # ==========================================
 conn = st.connection("gsheets", type=GSheetsConnection)
 
 
 def load_ledger() -> pd.DataFrame:
+    expected_cols = ["Session", "Date", "Host", "Player", "BuyIn_Total", "Rebuys", "CashOut", "Net"]
     try:
         df = conn.read(worksheet="Ledger", ttl=5)
-        expected_cols = ["Session", "Date", "Host", "Player", "BuyIn_Total", "Rebuys", "CashOut", "Net"]
         if df is None or df.empty:
             return pd.DataFrame(columns=expected_cols)
         df = df.dropna(how="all")
@@ -183,7 +248,7 @@ def load_ledger() -> pd.DataFrame:
         return df
     except Exception as e:
         st.error(f"Database read warning (Ledger): {e}")
-        return pd.DataFrame(columns=["Session", "Date", "Host", "Player", "BuyIn_Total", "Rebuys", "CashOut", "Net"])
+        return pd.DataFrame(columns=expected_cols)
 
 
 def load_chat() -> pd.DataFrame:
@@ -196,14 +261,29 @@ def load_chat() -> pd.DataFrame:
         return pd.DataFrame(columns=["Timestamp", "Player", "Message"])
 
 
-def compute_player_stats(ledger: pd.DataFrame) -> pd.DataFrame:
+def count_72_bounties(chat_df: pd.DataFrame) -> dict:
+    counts = {p: 0 for p in ROSTER}
+    if chat_df.empty:
+        return counts
+    for _, row in chat_df.iterrows():
+        msg = str(row.get("Message", ""))
+        sender = str(row.get("Player", ""))
+        if "[7-2 BOUNTY]" in msg and sender in counts:
+            counts[sender] += 1
+    return counts
+
+
+def compute_player_stats(ledger: pd.DataFrame, chat_df: pd.DataFrame) -> pd.DataFrame:
+    bounty_counts = count_72_bounties(chat_df)
+    total_logged_sessions = int(ledger["Session"].nunique()) if not ledger.empty else 0
+    remaining_season_games = max(0, TOTAL_SEASON_GAMES - total_logged_sessions)
+
     rows = []
     for p in ROSTER:
         p_df = ledger[ledger["Player"] == p].copy() if not ledger.empty else pd.DataFrame()
         games_played = len(p_df)
         total_buyins = float(p_df["BuyIn_Total"].sum()) if games_played else 0.0
         total_rebuys = int(p_df["Rebuys"].sum()) if games_played else 0
-        total_cashout = float(p_df["CashOut"].sum()) if games_played else 0.0
         net_pl = float(p_df["Net"].sum()) if games_played else 0.0
         bankroll = STARTING_BANKROLL + net_pl
 
@@ -215,15 +295,27 @@ def compute_player_stats(ledger: pd.DataFrame) -> pd.DataFrame:
         worst_night = float(p_df["Net"].min()) if games_played else 0.0
         std_dev = float(p_df["Net"].std(ddof=0)) if games_played > 1 else 0.0
 
+        # Consecutive win streak check
+        streak = 0
+        if games_played > 0:
+            for val in reversed(p_df["Net"].tolist()):
+                if val > 0:
+                    streak += 1
+                else:
+                    break
+
         # Eligibility & Solvency status
+        max_possible_games = games_played + remaining_season_games
         if games_played >= MIN_ELIGIBLE_GAMES:
-            elig_status = "✅ Eligible"
+            elig_status = "✅ Clinched"
+        elif max_possible_games < MIN_ELIGIBLE_GAMES:
+            elig_status = "❌ Ineligible (<4)"
         else:
             needed = MIN_ELIGIBLE_GAMES - games_played
-            elig_status = f"⏳ Need {needed} more"
+            elig_status = f"⏳ Need {needed} of {remaining_season_games}"
 
         if bankroll < BUYIN_AMOUNT:
-            elig_status += " | 🚨 Bailout Zone"
+            elig_status += " | 🚨 Bailout"
 
         rows.append({
             "Player": p,
@@ -237,21 +329,47 @@ def compute_player_stats(ledger: pd.DataFrame) -> pd.DataFrame:
             "Worst Night ($)": round(worst_night, 2),
             "Volatility (σ)": round(std_dev, 2),
             "Rebuys": total_rebuys,
-            "Status": elig_status,
+            "7-2 Bounties": bounty_counts.get(p, 0),
+            "Eligibility": elig_status,
             "_games_num": games_played,
             "_bankroll_num": bankroll,
             "_best_num": best_night,
             "_rebuys_num": total_rebuys,
+            "_std_num": std_dev,
+            "_streak": streak,
         })
 
     stats_df = pd.DataFrame(rows)
-    # Charter tiebreaker sort: Bankroll -> Best Single Night -> Fewest Rebuys
     stats_df = stats_df.sort_values(
         by=["_bankroll_num", "_best_num", "_rebuys_num"],
         ascending=[False, False, True],
     ).reset_index(drop=True)
     stats_df.index = stats_df.index + 1
     stats_df.index.name = "Rank"
+
+    # Dynamic Player Badges
+    max_bounties = stats_df["7-2 Bounties"].max()
+    max_std = stats_df["_std_num"].max()
+    min_std = stats_df[stats_df["_games_num"] > 1]["_std_num"].min() if (stats_df["_games_num"] > 1).any() else -1
+
+    badges_col = []
+    for idx, r in stats_df.iterrows():
+        tags = []
+        if total_logged_sessions > 0 and idx == 1:
+            tags.append("👑 Leader")
+        if r["_streak"] >= 2:
+            tags.append(f"🔥 {r['_streak']}x Heater")
+        if max_bounties > 0 and r["7-2 Bounties"] == max_bounties:
+            tags.append("🎯 7-2 Menace")
+        if total_logged_sessions > 0 and r["_games_num"] == total_logged_sessions:
+            tags.append("🛡️ Iron Man")
+        if r["_games_num"] > 1 and r["_std_num"] == max_std and max_std > 0:
+            tags.append("🎢 Action")
+        elif r["_games_num"] > 1 and r["_std_num"] == min_std and min_std >= 0:
+            tags.append("🧱 Steady")
+        badges_col.append(" • ".join(tags) if tags else "—")
+
+    stats_df["Badges"] = badges_col
     return stats_df
 
 
@@ -264,7 +382,7 @@ if "authenticated_user" not in st.session_state:
 
 if not st.session_state.authenticated_user:
     st.markdown('<div class="neon-title">♠️ SEASON 1 POKER LEAGUE HUD</div>', unsafe_allow_html=True)
-    st.markdown('<div class="neon-sub">Virtual Bankroll Ledger • Probability Engine • Chip Audit Terminal</div>', unsafe_allow_html=True)
+    st.markdown('<div class="neon-sub">Virtual Bankroll Ledger • Live Blind Clock • Equity & Scouting Engine</div>', unsafe_allow_html=True)
 
     col1, col2, col3 = st.columns([1, 1.3, 1])
     with col2:
@@ -289,17 +407,20 @@ user = st.session_state.authenticated_user
 is_admin = st.session_state.is_admin
 
 ledger_df = load_ledger()
-stats_df = compute_player_stats(ledger_df)
+chat_df = load_chat()
+stats_df = compute_player_stats(ledger_df, chat_df)
 chip_leader = stats_df.iloc[0]["Player"] if not stats_df.empty else "Lukas"
 user_row = stats_df[stats_df["Player"] == user].iloc[0]
 user_rank = int(stats_df[stats_df["Player"] == user].index[0])
 
-top_l, top_r = st.columns([4, 1])
+top_l, top_m, top_r = st.columns([3.5, 1.2, 1])
 with top_l:
     crown = " 👑" if user == chip_leader and not ledger_df.empty else ""
     role_tag = "COMMISSIONER" if is_admin else "CHARTER PLAYER"
-    st.markdown(f'<div class="neon-title">♠️ SEASON 1 POKER HUD</div>', unsafe_allow_html=True)
-    st.markdown(f'<div class="neon-sub">Logged in as <b>{user}{crown}</b> • <span style="color:#00F5D4;">{role_tag}</span></div>', unsafe_allow_html=True)
+    st.markdown('<div class="neon-title">♠️ SEASON 1 POKER HUD</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="neon-sub">Logged in as <b>{user}{crown}</b> • <span style="color:#00F5D4;">{role_tag}</span> • Badges: {user_row["Badges"]}</div>', unsafe_allow_html=True)
+with top_m:
+    st.link_button("📜 League Charter", CHARTER_URL, use_container_width=True)
 with top_r:
     if st.button("Log Out", use_container_width=True):
         st.session_state.authenticated_user = None
@@ -319,14 +440,16 @@ with k2:
 with k3:
     st.markdown(f'<div class="hud-card"><div class="hud-label">Current Rank</div><div class="hud-val-white">#{user_rank} of 6</div></div>', unsafe_allow_html=True)
 with k4:
-    st.markdown(f'<div class="hud-card"><div class="hud-label">Trophy Eligibility</div><div class="hud-val-white">{user_row["Games"]} Games</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="hud-card"><div class="hud-label">Trophy Eligibility</div><div class="hud-val-white">{user_row["Games"]} ({user_row["Eligibility"]})</div></div>', unsafe_allow_html=True)
 
 # ==========================================
 # 6. NAVIGATION TABS
 # ==========================================
 tab_names = [
     "📊 Leaderboard & Analytics",
-    "🧮 Hold'em Odds & Calculator",
+    "⏱️ Live Table Tools",
+    "🔍 Scouting & What-If",
+    "🧮 Hold'em Odds & Ranges",
     "🪙 Chips, Decks & Rules",
     "💬 League Chat",
 ]
@@ -341,20 +464,16 @@ tabs = st.tabs(tab_names)
 with tabs[0]:
     st.subheader("Live Season Standings & Analytics")
     display_cols = [
-        "Player", "Bankroll ($)", "Net P/L ($)", "Games",
+        "Player", "Badges", "Bankroll ($)", "Net P/L ($)", "Games",
         "ROI (%)", "$/Hr", "Win %", "Best Night ($)",
-        "Volatility (σ)", "Rebuys", "Status"
+        "Volatility (σ)", "Rebuys", "7-2 Bounties", "Eligibility"
     ]
-    st.dataframe(
-        stats_df[display_cols],
-        use_container_width=True,
-    )
+    st.dataframe(stats_df[display_cols], use_container_width=True)
 
     st.markdown("#### Bankroll Progression Across Sessions")
     if ledger_df.empty:
         st.info("No sessions logged yet. All 6 players start at $100.00 virtual bankroll prior to Game 1.")
     else:
-        # Build cumulative bankroll series starting at Session 0 = $100
         sessions_ordered = list(dict.fromkeys(ledger_df["Session"].tolist()))
         prog_records = []
         for p in ROSTER:
@@ -368,7 +487,6 @@ with tabs[0]:
                 prog_records.append({"Player": p, "Stage": short_label, "Bankroll": round(running, 2)})
 
         prog_df = pd.DataFrame(prog_records)
-
         if HAS_PLOTLY:
             neon_palette = ["#00F5D4", "#F472B6", "#38BDF8", "#A78BFA", "#FBBF24", "#34D399"]
             fig = go.Figure()
@@ -395,55 +513,262 @@ with tabs[0]:
             )
             st.plotly_chart(fig, use_container_width=True)
         else:
-            pivot_df = prog_df.pivot(index="Stage", columns="Player", values="Bankroll")
-            st.line_chart(pivot_df)
+            st.line_chart(prog_df.pivot(index="Stage", columns="Player", values="Bankroll"))
 
         with st.expander("View Full Session Ledger History"):
             st.dataframe(ledger_df, use_container_width=True, hide_index=True)
 
 # ------------------------------------------
-# TAB 2: 7-CARD HOLD'EM PROBABILITIES & ODDS
+# TAB 2: LIVE TABLE TOOLS (CLOCK, SEATS, 7-2)
 # ------------------------------------------
 with tabs[1]:
+    t_col1, t_col2 = st.columns([1.2, 1])
+
+    # 3-Hour Blind Clock
+    with t_col1:
+        st.subheader("⏱️ 3-Hour Blind & Bomb-Pot Clock")
+        if "clock_running" not in st.session_state:
+            st.session_state.clock_running = False
+            st.session_state.clock_start_ts = None
+            st.session_state.clock_elapsed_paused = 0.0
+
+        elapsed = st.session_state.clock_elapsed_paused
+        if st.session_state.clock_running and st.session_state.clock_start_ts:
+            elapsed += time.time() - st.session_state.clock_start_ts
+
+        total_sec = int(SESSION_HOURS * 3600)
+        rem_sec = max(0, total_sec - int(elapsed))
+        hrs = rem_sec // 3600
+        mins = (rem_sec % 3600) // 60
+        secs = rem_sec % 60
+
+        elapsed_mins = elapsed / 60.0
+        if rem_sec == 0:
+            lvl_banner = "🚨 HARD STOP REACHED — FINISH HAND + 1 FULL ORBIT"
+            blinds_txt = "$0.25 / $0.50 (Final Orbit)"
+            rebuy_txt = "🔒 Rebuys Closed"
+        elif elapsed_mins < 60:
+            lvl_banner = "LEVEL 1 • HOUR 1 (100 BB DEEP)"
+            blinds_txt = "$0.05 / $0.10 (1 Red / 2 Red)"
+            rebuy_txt = f"🟢 Rebuy Window Open ({int(90 - elapsed_mins)}m left)"
+        elif elapsed_mins < 120:
+            lvl_banner = "LEVEL 2 • HOUR 2 (💣 $0.25 BOMB POT AT START)"
+            blinds_txt = "$0.10 / $0.20 (2 Red / 4 Red)"
+            rebuy_txt = f"🟢 Rebuy Window Open ({int(90 - elapsed_mins)}m left)" if elapsed_mins < 90 else "🔒 Rebuy Window Closed (90m Passed)"
+        else:
+            lvl_banner = "LEVEL 3 • HOUR 3 (💣 $0.25 BOMB POT + COLOR UP REDS)"
+            blinds_txt = "$0.25 / $0.50 (1 Blue / 2 Blue)"
+            rebuy_txt = "🔒 Rebuy Window Closed"
+
+        st.markdown(f"""
+        <div class="clock-box">
+            <div style="font-size:0.85rem;font-weight:700;color:#38BDF8;letter-spacing:0.08em;">{lvl_banner}</div>
+            <div class="clock-time">{hrs:02d}:{mins:02d}:{secs:02d}</div>
+            <div style="font-size:1.15rem;font-weight:800;color:#F8FAFC;margin-top:4px;">Blinds: {blinds_txt}</div>
+            <div style="font-size:0.88rem;color:#F472B6;margin-top:6px;">{rebuy_txt}</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        b1, b2, b3, b4 = st.columns(4)
+        if b1.button("▶️ Start", use_container_width=True, type="primary"):
+            if not st.session_state.clock_running:
+                st.session_state.clock_running = True
+                st.session_state.clock_start_ts = time.time()
+                st.rerun()
+        if b2.button("⏸️ Pause", use_container_width=True):
+            if st.session_state.clock_running:
+                st.session_state.clock_elapsed_paused += time.time() - st.session_state.clock_start_ts
+                st.session_state.clock_running = False
+                st.session_state.clock_start_ts = None
+                st.rerun()
+        if b3.button("🔄 Refresh", use_container_width=True):
+            st.rerun()
+        if b4.button("⏹️ Reset", use_container_width=True):
+            st.session_state.clock_running = False
+            st.session_state.clock_start_ts = None
+            st.session_state.clock_elapsed_paused = 0.0
+            st.rerun()
+
+        st.markdown("---")
+        st.subheader("🎯 Live 7-2 Bounty & Highlight Logger")
+        st.caption("Logs directly to the League Chat feed and increments your official 7-2 Bounty tally on the Leaderboard.")
+        hl_type = st.selectbox("Event Type", ["7-2 Offsuit Bounty Win ($0.25/player)", "Monster Hand / Cooler Highlight"])
+        hl_note = st.text_input("Quick Details", placeholder="e.g., Shoved 7♠2♦ on the river and got folds!")
+        if st.button("Post Highlight to League Feed", use_container_width=True):
+            prefix = "[7-2 BOUNTY] 🎯" if hl_type.startswith("7-2") else "[HIGHLIGHT] 🔥"
+            detail = hl_note.strip() if hl_note.strip() else "Took down the pot with the 7-2 hammer!"
+            existing_chat = load_chat()
+            new_row = pd.DataFrame([{
+                "Timestamp": datetime.now().strftime("%Y-%m-%d %I:%M %p"),
+                "Player": user,
+                "Message": f"{prefix} {detail}",
+            }])
+            conn.update(worksheet="Chat", data=pd.concat([existing_chat, new_row], ignore_index=True))
+            st.success("Logged to Leaderboard & League Chat!")
+            st.rerun()
+
+    # Seat & Host Randomizer
+    with t_col2:
+        st.subheader("🎲 Table Seat & Host Draw")
+        if "seat_order" not in st.session_state:
+            st.session_state.seat_order = ROSTER.copy()
+        if "host_order" not in st.session_state:
+            st.session_state.host_order = ROSTER.copy()
+
+        if st.button("Shuffle Starting Table Seats (1–6)", use_container_width=True):
+            shuffled = ROSTER.copy()
+            random.shuffle(shuffled)
+            st.session_state.seat_order = shuffled
+
+        s_cols = st.columns(2)
+        for idx, player_name in enumerate(st.session_state.seat_order):
+            btn_tag = " (DEALER)" if idx == 0 else (" (SB)" if idx == 1 else (" (BB)" if idx == 2 else ""))
+            with s_cols[idx % 2]:
+                st.markdown(f"""
+                <div class="seat-card">
+                    <div style="font-size:0.72rem;color:#38BDF8;font-weight:700;">SEAT {idx + 1}{btn_tag}</div>
+                    <div style="font-size:1.05rem;font-weight:800;color:#F8FAFC;">{player_name}</div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        st.markdown("---")
+        if st.button("Draw Season 1 Hosting Order (Games 1–6)", use_container_width=True):
+            h_shuffled = ROSTER.copy()
+            random.shuffle(h_shuffled)
+            st.session_state.host_order = h_shuffled
+
+        host_df = pd.DataFrame([
+            {"Session": f"Game {i+1}", "Designated Host": h_name}
+            for i, h_name in enumerate(st.session_state.host_order)
+        ])
+        st.dataframe(host_df, use_container_width=True, hide_index=True)
+
+# ------------------------------------------
+# TAB 3: SCOUTING, HOST SPLITS & WHAT-IF
+# ------------------------------------------
+with tabs[2]:
+    st.subheader("🔮 Championship 'What-If' Scenario Simulator")
+    st.caption("Simulate the next session's net results to see how bankrolls, rankings, and 4-of-6 trophy eligibility shift.")
+
+    sim_cols = st.columns(6)
+    sim_deltas = {}
+    for idx, p in enumerate(ROSTER):
+        with sim_cols[idx]:
+            sim_deltas[p] = st.number_input(f"{p} Net ($)", min_value=-50.0, max_value=150.0, value=0.0, step=2.50, key=f"sim_{p}")
+
+    sim_sum = round(sum(sim_deltas.values()), 2)
+    if abs(sim_sum) > 0.01:
+        st.warning(f"Note: Simulated session sum is ${sim_sum:+.2f} (real sessions are zero-sum $0.00).")
+
+    sim_rows = []
+    for _, r in stats_df.iterrows():
+        p = r["Player"]
+        new_br = round(r["_bankroll_num"] + sim_deltas[p], 2)
+        new_games = r["_games_num"] + (1 if sim_deltas[p] != 0 else 0)
+        new_best = max(r["_best_num"], sim_deltas[p])
+        sim_rows.append({
+            "Player": p,
+            "Current BR": f"${r['_bankroll_num']:.2f}",
+            "Simulated BR": new_br,
+            "Sim Games": f"{new_games}/{TOTAL_SEASON_GAMES}",
+            "Trophy Eligible?": "✅ Yes" if new_games >= MIN_ELIGIBLE_GAMES else f"⏳ Need {MIN_ELIGIBLE_GAMES - new_games}",
+            "_best": new_best,
+            "_reb": r["_rebuys_num"],
+        })
+    sim_df = pd.DataFrame(sim_rows).sort_values(by=["Simulated BR", "_best", "_reb"], ascending=[False, False, True]).reset_index(drop=True)
+    sim_df.index = sim_df.index + 1
+    sim_df.index.name = "Proj. Rank"
+    st.dataframe(sim_df[["Player", "Current BR", "Simulated BR", "Sim Games", "Trophy Eligible?"]], use_container_width=True)
+
+    st.markdown("---")
+    sc1, sc2 = st.columns(2)
+    with sc1:
+        st.markdown("#### 🏠 Host vs. Away Performance Split")
+        if ledger_df.empty:
+            st.info("Host vs. Away splits will populate after Game 1.")
+        else:
+            split_rows = []
+            for p in ROSTER:
+                p_all = ledger_df[ledger_df["Player"] == p]
+                p_host = p_all[p_all["Host"] == p]
+                p_away = p_all[p_all["Host"] != p]
+                split_rows.append({
+                    "Player": p,
+                    "Host Games": len(p_host),
+                    "Host Avg Net": f"${p_host['Net'].mean():.2f}" if len(p_host) else "—",
+                    "Away Games": len(p_away),
+                    "Away Avg Net": f"${p_away['Net'].mean():.2f}" if len(p_away) else "—",
+                })
+            st.dataframe(pd.DataFrame(split_rows), use_container_width=True, hide_index=True)
+
+    with sc2:
+        st.markdown("#### ⚔️ Head-to-Head Matchup Comparator")
+        h1, h2 = st.columns(2)
+        p_a = h1.selectbox("Player A", ROSTER, index=0)
+        p_b = h2.selectbox("Player B", ROSTER, index=1)
+        if ledger_df.empty or p_a == p_b:
+            st.info("Select two distinct players after Game 1 to compare shared sessions.")
+        else:
+            shared = set(ledger_df[ledger_df["Player"] == p_a]["Session"]).intersection(
+                set(ledger_df[ledger_df["Player"] == p_b]["Session"])
+            )
+            if not shared:
+                st.info("No shared sessions logged yet.")
+            else:
+                a_wins, b_wins, ties = 0, 0, 0
+                net_diff = 0.0
+                for s in shared:
+                    na = float(ledger_df[(ledger_df["Session"] == s) & (ledger_df["Player"] == p_a)]["Net"].sum())
+                    nb = float(ledger_df[(ledger_df["Session"] == s) & (ledger_df["Player"] == p_b)]["Net"].sum())
+                    net_diff += (na - nb)
+                    if na > nb:
+                        a_wins += 1
+                    elif nb > na:
+                        b_wins += 1
+                    else:
+                        ties += 1
+                st.markdown(f"""
+                <div class="hud-card">
+                    <div class="hud-label">SHARED SESSIONS: {len(shared)}</div>
+                    <div style="font-size:1.1rem;font-weight:700;color:#F8FAFC;">{p_a} ({a_wins}W) vs. {p_b} ({b_wins}W) • {ties} Ties</div>
+                    <div style="font-size:0.92rem;color:#00F5D4;margin-top:4px;">Cumulative Net Edge ({p_a} vs {p_b}): ${net_diff:+.2f}</div>
+                </div>
+                """, unsafe_allow_html=True)
+
+# ------------------------------------------
+# TAB 4: 7-CARD HOLD'EM ODDS & 13x13 RANGES
+# ------------------------------------------
+with tabs[3]:
     st.subheader("Interactive Outs & Pot-Odds Calculator")
     c_left, c_right = st.columns([1.1, 1])
 
     with c_left:
-        street = st.radio(
-            "Current Street",
-            ["Flop (2 cards to come)", "Turn (1 card to come)"],
-            horizontal=True,
-        )
-        outs = st.slider("Number of Outs (cards that improve your hand)", min_value=1, max_value=20, value=9)
+        street = st.radio("Current Street", ["Flop (2 cards to come)", "Turn (1 card to come)"], horizontal=True)
+        outs = st.slider("Number of Outs", min_value=1, max_value=20, value=9)
         pot_size = st.number_input("Current Pot Size ($)", min_value=0.05, value=2.50, step=0.25, format="%.2f")
-        call_amt = st.number_input("Bet Amount You Must Call ($)", min_value=0.05, value=0.75, step=0.25, format="%.2f")
+        call_amt = st.number_input("Bet Amount to Call ($)", min_value=0.05, value=0.75, step=0.25, format="%.2f")
 
     with c_right:
         if street.startswith("Flop"):
-            # Exact 2-card combinatorics out of 47 unseen cards: 1 - C(47-outs, 2)/C(47, 2)
             unseen = 47
             miss_prob = ((unseen - outs) / unseen) * ((unseen - 1 - outs) / (unseen - 1))
             hit_pct = (1.0 - miss_prob) * 100.0
-            rule_approx = outs * 4
-            note = f"Rule of 4 shortcut: ~{rule_approx}% (Exact Flop→River: {hit_pct:.1f}%)"
+            note = f"Rule of 4 shortcut: ~{outs * 4}% (Exact Flop→River: {hit_pct:.1f}%)"
         else:
             unseen = 46
             hit_pct = (outs / unseen) * 100.0
-            rule_approx = outs * 2
-            note = f"Rule of 2 shortcut: ~{rule_approx}% (Exact Turn→River: {hit_pct:.1f}%)"
+            note = f"Rule of 2 shortcut: ~{outs * 2}% (Exact Turn→River: {hit_pct:.1f}%)"
 
-        total_after_call = pot_size + call_amt
-        req_equity = (call_amt / total_after_call) * 100.0
+        req_equity = (call_amt / (pot_size + call_amt)) * 100.0
         pot_odds_ratio = pot_size / call_amt
         is_plus_ev = hit_pct >= req_equity
-
-        verdict_color = "#00F5D4" if is_plus_ev else "#F472B6"
-        verdict_text = "+EV CALL (Mathematically Profitable)" if is_plus_ev else "-EV FOLD (Insufficient Pot Odds)"
+        v_color = "#00F5D4" if is_plus_ev else "#F472B6"
+        v_text = "+EV CALL (Mathematically Profitable)" if is_plus_ev else "-EV FOLD (Insufficient Pot Odds)"
 
         st.markdown(f"""
-        <div class="hud-card" style="border-color:{verdict_color};">
+        <div class="hud-card" style="border-color:{v_color};">
             <div class="hud-label">EQUITY VS. POT ODDS VERDICT</div>
-            <div style="font-size:1.2rem;font-weight:800;color:{verdict_color};margin-bottom:8px;">{verdict_text}</div>
+            <div style="font-size:1.2rem;font-weight:800;color:{v_color};margin-bottom:8px;">{v_text}</div>
             <div style="font-size:0.95rem;color:#E2E8F0;">
                 • <b>Your Hand Equity:</b> {hit_pct:.1f}%<br>
                 • <b>Required Equity to Call:</b> {req_equity:.1f}% ({pot_odds_ratio:.1f} : 1 pot odds)<br>
@@ -453,8 +778,12 @@ with tabs[1]:
         """, unsafe_allow_html=True)
 
     st.markdown("---")
-    col_t1, col_t2 = st.columns(2)
+    st.markdown("#### 6-Max Starting Hand Matrix (s = Suited, o = Offsuit)")
+    st.caption("Cyan = Premium Open/3-Bet • Blue = Strong Open/Call • Slate = Playable/Position • Pink = 7-2 Offsuit ($0.25/player Bounty Hand)")
+    st.markdown(build_starting_hand_matrix_html(), unsafe_allow_html=True)
 
+    st.markdown("---")
+    col_t1, col_t2 = st.columns(2)
     with col_t1:
         st.markdown("#### Common Hold'em Draw Cheat Sheet")
         draws_df = pd.DataFrame([
@@ -463,7 +792,7 @@ with tabs[1]:
             {"Draw Type": "Two Overcards", "Outs": 6, "Flop → River": "24.1%", "Turn → River": "13.0%"},
             {"Draw Type": "Gutshot (Inside) Straight", "Outs": 4, "Flop → River": "16.5%", "Turn → River": "8.7%"},
             {"Draw Type": "Pocket Pair → Set", "Outs": 2, "Flop → River": "8.4%", "Turn → River": "4.3%"},
-            {"Draw Type": "Set → Full House / Quads", "Outs": "7 (Flop) / 10 (Turn)", "Flop → River": "27.8%", "Turn → River": "21.7%"},
+            {"Draw Type": "Set → Full House / Quads", "Outs": "7 / 10", "Flop → River": "27.8%", "Turn → River": "21.7%"},
         ])
         st.dataframe(draws_df, use_container_width=True, hide_index=True)
 
@@ -484,19 +813,16 @@ with tabs[1]:
         st.dataframe(rankings_df, use_container_width=True, hide_index=True)
 
 # ------------------------------------------
-# TAB 3: CHIPS, DECKS & HOUSE RULES
+# TAB 5: CHIPS, DECKS & HOUSE RULES
 # ------------------------------------------
-with tabs[2]:
+with tabs[4]:
     st.subheader("Starting Stack & Chip Denominations ($10.00 Buy-In)")
     chip_cols = st.columns(5)
     for idx, spec in enumerate(CHIP_SPECS):
         with chip_cols[idx]:
             val_str = f"${spec['val']:.2f}" if spec["val"] > 0 else "ALL-IN"
             qty_str = f"{spec['start_qty']}x {spec['name']}"
-            st.markdown(
-                render_chip_svg(spec["fill"], spec["ring"], spec["text"], val_str, qty_str),
-                unsafe_allow_html=True,
-            )
+            st.markdown(render_chip_svg(spec["fill"], spec["ring"], spec["text"], val_str, qty_str), unsafe_allow_html=True)
 
     st.markdown("---")
     r_col1, r_col2 = st.columns(2)
@@ -520,8 +846,8 @@ with tabs[2]:
             if ledger_df.empty:
                 s_count = 0
             else:
-                matched_sessions = ledger_df[ledger_df["Session"].astype(str).str.contains(d, regex=False)]["Session"].nunique()
-                s_count = int(matched_sessions)
+                matched = ledger_df[ledger_df["Session"].astype(str).str.contains(d, regex=False)]["Session"].nunique()
+                s_count = int(matched)
             deck_stats.append({
                 "Deck": d,
                 "Sessions Used": s_count,
@@ -531,9 +857,9 @@ with tabs[2]:
         st.dataframe(pd.DataFrame(deck_stats), use_container_width=True, hide_index=True)
 
 # ------------------------------------------
-# TAB 4: LEAGUE CHAT
+# TAB 6: LEAGUE CHAT
 # ------------------------------------------
-with tabs[3]:
+with tabs[5]:
     st.subheader("League Comms & Trash Talk")
     chat_col1, chat_col2 = st.columns([4, 1])
     with chat_col1:
@@ -548,8 +874,7 @@ with tabs[3]:
             "Player": user,
             "Message": new_msg.strip(),
         }])
-        updated_chat = pd.concat([existing_chat, new_row], ignore_index=True)
-        conn.update(worksheet="Chat", data=updated_chat)
+        conn.update(worksheet="Chat", data=pd.concat([existing_chat, new_row], ignore_index=True))
         st.rerun()
 
     chat_df = load_chat()
@@ -558,19 +883,21 @@ with tabs[3]:
     else:
         for _, row in chat_df.iloc[::-1].head(30).iterrows():
             sender = str(row.get("Player", ""))
+            msg_body = str(row.get("Message", ""))
             badge = " 👑" if sender == chip_leader and not ledger_df.empty else ""
+            css_cls = "chat-bounty" if ("[7-2 BOUNTY]" in msg_body or "[HIGHLIGHT]" in msg_body) else "chat-msg"
             st.markdown(f"""
-            <div class="chat-msg">
+            <div class="{css_cls}">
                 <div class="chat-meta">{sender}{badge} • {row.get("Timestamp", "")}</div>
-                <div style="color:#F1F5F9;font-size:0.95rem;">{row.get("Message", "")}</div>
+                <div style="color:#F1F5F9;font-size:0.95rem;">{msg_body}</div>
             </div>
             """, unsafe_allow_html=True)
 
 # ------------------------------------------
-# TAB 5: COMMISSIONER ADMIN & CHIP AUDIT
+# TAB 7: COMMISSIONER ADMIN & CHIP AUDIT
 # ------------------------------------------
 if is_admin:
-    with tabs[4]:
+    with tabs[6]:
         st.subheader("🛡️ End-of-Night Chip Audit & Session Logger")
         st.caption("Enter each player's physical chip counts at cash-out. The audit engine verifies both dollar zero-sum balance and physical chip inventory before saving.")
 
@@ -592,10 +919,8 @@ if is_admin:
         tot_red, tot_blue, tot_green, tot_black = 0, 0, 0, 0
         active_count = 0
 
-        # Header labels
         h_cols = st.columns([1.3, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.1])
-        headers = ["Player", "Played?", "Rebuys", "Red ($0.05)", "Blue ($0.25)", "Green ($1)", "Black ($5)", "Cash-Out"]
-        for col, text in zip(h_cols, headers):
+        for col, text in zip(h_cols, ["Player", "Played?", "Rebuys", "Red ($0.05)", "Blue ($0.25)", "Green ($1)", "Black ($5)", "Cash-Out"]):
             col.markdown(f"**{text}**")
 
         for p in ROSTER:
@@ -654,3 +979,27 @@ if is_admin:
                 st.rerun()
         else:
             st.warning("Zero-sum check requires $0.00 variance (Total Buy-Ins == Total Cash-Outs) and all 6 White chips verified before committing.")
+
+        st.markdown("---")
+        st.subheader("📲 One-Click iMessage Recap Generator")
+        if ledger_df.empty:
+            st.caption("Once Session 1 is committed above, a ready-to-copy iMessage recap for 'Poker fellas' will appear here.")
+        else:
+            last_session = ledger_df["Session"].iloc[-1]
+            last_df = ledger_df[ledger_df["Session"] == last_session].sort_values(by="Net", ascending=False)
+            top_winner = last_df.iloc[0]
+            biggest_cooler = last_df.iloc[-1]
+            top3 = stats_df.head(3)
+
+            recap_text = (
+                f"♠️ {last_session} RECAP ♠️\n"
+                f"Host: {last_df['Host'].iloc[0]} | Date: {last_df['Date'].iloc[0]}\n\n"
+                f"🏆 Top Earner: {top_winner['Player']} ({top_winner['Net']:+.2f})\n"
+                f"🥶 Biggest Cooler: {biggest_cooler['Player']} ({biggest_cooler['Net']:+.2f})\n\n"
+                f"📊 TOP 3 STANDINGS:\n"
+                f"1. {top3.iloc[0]['Player']} — ${top3.iloc[0]['Bankroll ($)']:.2f} ({top3.iloc[0]['Games']})\n"
+                f"2. {top3.iloc[1]['Player']} — ${top3.iloc[1]['Bankroll ($)']:.2f} ({top3.iloc[1]['Games']})\n"
+                f"3. {top3.iloc[2]['Player']} — ${top3.iloc[2]['Bankroll ($)']:.2f} ({top3.iloc[2]['Games']})\n\n"
+                f"Live HUD & Odds: https://pokerleaguetracker.streamlit.app"
+            )
+            st.code(recap_text, language="text")
