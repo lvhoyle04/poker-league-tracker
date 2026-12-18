@@ -34,6 +34,11 @@ CHIP_SPECS = [
     {"name": "White (All-In)", "val": 0.00, "start_qty": 1, "total_case": 6, "fill": "#F8FAFC", "ring": "#38BDF8", "text": "#0F172A"},
 ]
 
+CLONE_COLS = [
+    "Player", "Hands", "VPIP", "PFR", "CBet_Opp",
+    "CBet_Made", "Saw_Flop", "WTSD", "WSD_Won", "Last_Updated",
+]
+
 
 def now_local_str() -> str:
     try:
@@ -125,6 +130,71 @@ def load_logins(conn) -> tuple:
         return df[expected_cols], True
     except Exception:
         return pd.DataFrame(columns=expected_cols), False
+
+
+def load_clones(conn) -> tuple:
+    """Reads the dedicated 'Clones' tab. Returns (df, sheet_exists_bool)."""
+    try:
+        df = conn.read(worksheet="Clones", ttl=5)
+        if df is None or df.empty:
+            return pd.DataFrame(columns=CLONE_COLS), True
+        df = df.dropna(how="all")
+        for col in CLONE_COLS:
+            if col not in df.columns:
+                df[col] = 0 if col not in ("Player", "Last_Updated") else ""
+        for col in CLONE_COLS[1:-1]:
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0).astype(int)
+        return df[CLONE_COLS], True
+    except Exception:
+        return pd.DataFrame(columns=CLONE_COLS), False
+
+
+def update_player_clone(
+    conn,
+    player: str,
+    vpip: int = 0,
+    pfr: int = 0,
+    cbet_opp: int = 0,
+    cbet_made: int = 0,
+    saw_flop: int = 0,
+    wtsd: int = 0,
+    wsd_won: int = 0,
+) -> None:
+    """Silently increments a player's running clone counters in the 'Clones' tab."""
+    try:
+        df, ready = load_clones(conn)
+        if not ready:
+            return
+        now_str = now_local_str()
+        mask = df["Player"].astype(str) == str(player)
+        if mask.any():
+            idx = df[mask].index[0]
+            df.loc[idx, "Hands"] = int(df.loc[idx, "Hands"]) + 1
+            df.loc[idx, "VPIP"] = int(df.loc[idx, "VPIP"]) + int(vpip)
+            df.loc[idx, "PFR"] = int(df.loc[idx, "PFR"]) + int(pfr)
+            df.loc[idx, "CBet_Opp"] = int(df.loc[idx, "CBet_Opp"]) + int(cbet_opp)
+            df.loc[idx, "CBet_Made"] = int(df.loc[idx, "CBet_Made"]) + int(cbet_made)
+            df.loc[idx, "Saw_Flop"] = int(df.loc[idx, "Saw_Flop"]) + int(saw_flop)
+            df.loc[idx, "WTSD"] = int(df.loc[idx, "WTSD"]) + int(wtsd)
+            df.loc[idx, "WSD_Won"] = int(df.loc[idx, "WSD_Won"]) + int(wsd_won)
+            df.loc[idx, "Last_Updated"] = now_str
+        else:
+            new_row = pd.DataFrame([{
+                "Player": player,
+                "Hands": 1,
+                "VPIP": int(vpip),
+                "PFR": int(pfr),
+                "CBet_Opp": int(cbet_opp),
+                "CBet_Made": int(cbet_made),
+                "Saw_Flop": int(saw_flop),
+                "WTSD": int(wtsd),
+                "WSD_Won": int(wsd_won),
+                "Last_Updated": now_str,
+            }])
+            df = pd.concat([df, new_row], ignore_index=True)
+        conn.update(worksheet="Clones", data=df)
+    except Exception:
+        pass
 
 
 def record_player_login(conn, player: str) -> None:
@@ -479,7 +549,7 @@ def compute_deep_player_stats(ledger: pd.DataFrame, bounties: dict, bailouts: di
         hourly_rate = (net_pl / (games_played * SESSION_HOURS)) if games_played > 0 else 0.0
         bb_net = round(net_pl / AVG_BIG_BLIND, 1)
         win_sessions = int((p_df["Net"] > 0).sum()) if games_played else 0
-        win_pct = (win_sessions / games_played * 100.0) if games_played > 0 else 0.0
+        win_pct = (win_sessions / games_played * 100.0) if games_played else 0.0
         best_night = float(p_df["Net"].max()) if games_played else 0.0
         worst_night = float(p_df["Net"].min()) if games_played else 0.0
         avg_net = float(p_df["Net"].mean()) if games_played else 0.0
