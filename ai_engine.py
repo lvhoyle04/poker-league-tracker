@@ -3,7 +3,7 @@ import random
 import re
 import pandas as pd
 import streamlit as st
-from league_data import ROSTER, get_gsheets_conn, load_clones, update_player_clone
+from league_data import ROSTER, get_gsheets_conn, load_clones, flush_clone_buffer
 
 HAND_RANK_NAMES = {
     8: "Straight Flush",
@@ -654,7 +654,7 @@ def resolve_sim_hand(hand: dict):
                 st.session_state.sim_hero_stats["pos_net"][pos_key] + hero_delta, 2
             )
 
-    # Auto-learn hero's clone silently after every completed normal hand
+    # Buffer hero's clone stats locally and batch-flush to Google Sheets every 5 hands
     scenario_mode = st.session_state.get("sim_scenario", "Standard 6-Max Cash")
     hero_user = st.session_state.get("authenticated_user")
     if (
@@ -662,17 +662,25 @@ def resolve_sim_hand(hand: dict):
         and hero_user
         and scenario_mode not in ("💣 Hourly Bomb Pot Drill", "🎯 7-2 Bounty Bluff Challenge")
     ):
-        update_player_clone(
-            get_gsheets_conn(),
-            player=hero_user,
-            vpip=1 if hand.get("hero_vpip_logged") else 0,
-            pfr=1 if hand.get("hero_pfr_logged") else 0,
-            cbet_opp=1 if (hand.get("hero_saw_flop_logged") and hand.get("hero_was_pfr")) else 0,
-            cbet_made=1 if hand.get("hero_cbet_logged") else 0,
-            saw_flop=1 if hand.get("hero_saw_flop_logged") else 0,
-            wtsd=1 if (not hero_p["folded"] and len(active) > 1) else 0,
-            wsd_won=1 if (not hero_p["folded"] and len(active) > 1 and hero_p in winners) else 0,
-        )
+        buf = st.session_state.setdefault("clone_buffer", {
+            "hands": 0, "vpip": 0, "pfr": 0, "cbet_opp": 0,
+            "cbet_made": 0, "saw_flop": 0, "wtsd": 0, "wsd_won": 0,
+        })
+        buf["hands"] += 1
+        buf["vpip"] += 1 if hand.get("hero_vpip_logged") else 0
+        buf["pfr"] += 1 if hand.get("hero_pfr_logged") else 0
+        buf["cbet_opp"] += 1 if (hand.get("hero_saw_flop_logged") and hand.get("hero_was_pfr")) else 0
+        buf["cbet_made"] += 1 if hand.get("hero_cbet_logged") else 0
+        buf["saw_flop"] += 1 if hand.get("hero_saw_flop_logged") else 0
+        buf["wtsd"] += 1 if (not hero_p["folded"] and len(active) > 1) else 0
+        buf["wsd_won"] += 1 if (not hero_p["folded"] and len(active) > 1 and hero_p in winners) else 0
+
+        if buf["hands"] >= 5:
+            flush_clone_buffer(get_gsheets_conn(), hero_user, buf)
+            st.session_state.clone_buffer = {
+                "hands": 0, "vpip": 0, "pfr": 0, "cbet_opp": 0,
+                "cbet_made": 0, "saw_flop": 0, "wtsd": 0, "wsd_won": 0,
+            }
 
     surviving = [s for s in seats if s["stack"] >= 0.05]
     if seats[0]["stack"] < 0.05:
