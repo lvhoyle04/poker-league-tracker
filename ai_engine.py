@@ -3,7 +3,7 @@ import random
 import re
 import pandas as pd
 import streamlit as st
-from league_data import ROSTER
+from league_data import ROSTER, get_gsheets_conn, load_clones, update_player_clone
 
 HAND_RANK_NAMES = {
     8: "Straight Flush",
@@ -206,7 +206,7 @@ def generate_ai_coaching_report(sessions_df: pd.DataFrame) -> list:
     return advice
 
 
-def build_league_clone_bots(hero_name: str, stats_df: pd.DataFrame) -> list:
+def build_league_clone_bots(hero_name: str, clones_df: pd.DataFrame = None) -> list:
     opponents = [p for p in ROSTER if p != hero_name]
     defaults = [
         ("TAG Regular", 0.24, 0.20, 0.65),
@@ -215,27 +215,45 @@ def build_league_clone_bots(hero_name: str, stats_df: pd.DataFrame) -> list:
         ("Calling Station", 0.54, 0.11, 0.26),
         ("GTO Shark", 0.26, 0.22, 0.76),
     ]
+    prior_weight = 20.0  # Smooths early hands; fades as real hands accumulate
     clones = []
     for idx, opp in enumerate(opponents):
-        row_match = stats_df[stats_df["Player"] == opp] if not stats_df.empty else pd.DataFrame()
-        if not row_match.empty and int(row_match.iloc[0]["_games_num"]) > 0:
+        d_style, d_vpip, d_pfr, d_agg = defaults[idx % len(defaults)]
+        row_match = (
+            clones_df[clones_df["Player"].astype(str) == opp]
+            if clones_df is not None and not clones_df.empty
+            else pd.DataFrame()
+        )
+        if not row_match.empty and int(row_match.iloc[0]["Hands"]) > 0:
             r = row_match.iloc[0]
-            reb = int(r["Rebuys"])
-            vol = float(r["Volatility (σ)"])
-            bount = int(r["7-2 Bounties"])
-            if reb >= 2 or bount >= 1 or vol >= 18.0:
-                style, vpip, pfr, agg = "LAG Maniac", 0.43, 0.35, 0.86
-            elif vol <= 8.0 and reb == 0:
-                style, vpip, pfr, agg = "Tight Nit", 0.17, 0.13, 0.34
-            elif float(r["Bankroll ($)"]) >= 105.0:
-                style, vpip, pfr, agg = "GTO Shark", 0.26, 0.22, 0.76
+            h = float(r["Hands"])
+            vpip = round((float(r["VPIP"]) + prior_weight * d_vpip) / (h + prior_weight), 2)
+            pfr = round((float(r["PFR"]) + prior_weight * d_pfr) / (h + prior_weight), 2)
+            pfr = min(pfr, vpip)
+
+            cbet_opp = float(r["CBet_Opp"])
+            cbet_rate = (float(r["CBet_Made"]) + 5.0 * 0.58) / (cbet_opp + 5.0)
+            pfr_ratio = (pfr / vpip) if vpip > 0 else 0.5
+            agg = round(max(0.20, min(0.95, 0.45 * cbet_rate + 0.55 * pfr_ratio)), 2)
+
+            if vpip >= 0.38 and (vpip - pfr) >= 0.15:
+                style = "Calling Station"
+            elif vpip >= 0.35 and pfr >= 0.24:
+                style = "LAG Maniac"
+            elif vpip <= 0.20:
+                style = "Tight Nit"
+            elif 0.21 <= vpip <= 0.30 and pfr >= 0.18 and agg >= 0.72:
+                style = "GTO Shark"
             else:
-                style, vpip, pfr, agg = "TAG Regular", 0.25, 0.20, 0.64
+                style = "TAG Regular"
+
+            bot_name = f"{opp} (Clone • {int(h)}h)"
         else:
-            style, vpip, pfr, agg = defaults[idx % len(defaults)]
+            style, vpip, pfr, agg = d_style, d_vpip, d_pfr, d_agg
+            bot_name = f"{opp} (Default • 0h)"
 
         clones.append({
-            "name": f"{opp} (Clone)",
+            "name": bot_name,
             "style": style,
             "vpip": vpip,
             "pfr": pfr,
@@ -324,7 +342,8 @@ def init_ai_trainer_state(
     }
 
     if preset == "League Clones (Real Roster)":
-        chosen_bots = build_league_clone_bots(hero_name, stats_df if stats_df is not None else pd.DataFrame())
+        clones_df, _ = load_clones(get_gsheets_conn())
+        chosen_bots = build_league_clone_bots(hero_name, clones_df=clones_df)
     elif preset == "🎯 Leak-Targeted Pool":
         chosen_bots = build_leak_targeted_bots(user_ai_df)
     else:
@@ -556,6 +575,7 @@ def resolve_sim_hand(hand: dict):
     seats = st.session_state.sim_seats
     active = [p for p in hand["players"] if not p["folded"]]
     hero_p = next((p for p in hand["players"] if p["is_hero"]), None)
+    winners = []
 
     if len(active) > 1:
         while len(hand["board"]) < 5:
@@ -572,6 +592,7 @@ def resolve_sim_hand(hand: dict):
 
     if len(active) == 1:
         winner = active[0]
+        winners = [winner]
         win_amt = hand["pot"]
         seats[winner["seat_idx"]]["stack"] = round(seats[winner["seat_idx"]]["stack"] + win_amt, 2)
         bounty_note = ""
@@ -632,6 +653,26 @@ def resolve_sim_hand(hand: dict):
             st.session_state.sim_hero_stats["pos_net"][pos_key] = round(
                 st.session_state.sim_hero_stats["pos_net"][pos_key] + hero_delta, 2
             )
+
+    # Auto-learn hero's clone silently after every completed normal hand
+    scenario_mode = st.session_state.get("sim_scenario", "Standard 6-Max Cash")
+    hero_user = st.session_state.get("authenticated_user")
+    if (
+        hero_p
+        and hero_user
+        and scenario_mode not in ("💣 Hourly Bomb Pot Drill", "🎯 7-2 Bounty Bluff Challenge")
+    ):
+        update_player_clone(
+            get_gsheets_conn(),
+            player=hero_user,
+            vpip=1 if hand.get("hero_vpip_logged") else 0,
+            pfr=1 if hand.get("hero_pfr_logged") else 0,
+            cbet_opp=1 if (hand.get("hero_saw_flop_logged") and hand.get("hero_was_pfr")) else 0,
+            cbet_made=1 if hand.get("hero_cbet_logged") else 0,
+            saw_flop=1 if hand.get("hero_saw_flop_logged") else 0,
+            wtsd=1 if (not hero_p["folded"] and len(active) > 1) else 0,
+            wsd_won=1 if (not hero_p["folded"] and len(active) > 1 and hero_p in winners) else 0,
+        )
 
     surviving = [s for s in seats if s["stack"] >= 0.05]
     if seats[0]["stack"] < 0.05:
