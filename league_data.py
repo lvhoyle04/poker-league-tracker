@@ -149,6 +149,46 @@ def load_clones(conn) -> tuple:
         return pd.DataFrame(columns=CLONE_COLS), False
 
 
+def flush_clone_buffer(conn, player: str, buf: dict) -> None:
+    """Writes accumulated clone hand deltas to Google Sheets in a single batch call."""
+    if not buf or int(buf.get("hands", 0)) == 0:
+        return
+    try:
+        df, ready = load_clones(conn)
+        if not ready:
+            return
+        now_str = now_local_str()
+        mask = df["Player"].astype(str) == str(player)
+        if mask.any():
+            idx = df[mask].index[0]
+            df.loc[idx, "Hands"] = int(df.loc[idx, "Hands"]) + int(buf["hands"])
+            df.loc[idx, "VPIP"] = int(df.loc[idx, "VPIP"]) + int(buf["vpip"])
+            df.loc[idx, "PFR"] = int(df.loc[idx, "PFR"]) + int(buf["pfr"])
+            df.loc[idx, "CBet_Opp"] = int(df.loc[idx, "CBet_Opp"]) + int(buf["cbet_opp"])
+            df.loc[idx, "CBet_Made"] = int(df.loc[idx, "CBet_Made"]) + int(buf["cbet_made"])
+            df.loc[idx, "Saw_Flop"] = int(df.loc[idx, "Saw_Flop"]) + int(buf["saw_flop"])
+            df.loc[idx, "WTSD"] = int(df.loc[idx, "WTSD"]) + int(buf["wtsd"])
+            df.loc[idx, "WSD_Won"] = int(df.loc[idx, "WSD_Won"]) + int(buf["wsd_won"])
+            df.loc[idx, "Last_Updated"] = now_str
+        else:
+            new_row = pd.DataFrame([{
+                "Player": player,
+                "Hands": int(buf["hands"]),
+                "VPIP": int(buf["vpip"]),
+                "PFR": int(buf["pfr"]),
+                "CBet_Opp": int(buf["cbet_opp"]),
+                "CBet_Made": int(buf["cbet_made"]),
+                "Saw_Flop": int(buf["saw_flop"]),
+                "WTSD": int(buf["wtsd"]),
+                "WSD_Won": int(buf["wsd_won"]),
+                "Last_Updated": now_str,
+            }])
+            df = pd.concat([df, new_row], ignore_index=True)
+        conn.update(worksheet="Clones", data=df)
+    except Exception:
+        pass
+
+
 def update_player_clone(
     conn,
     player: str,
@@ -160,41 +200,21 @@ def update_player_clone(
     wtsd: int = 0,
     wsd_won: int = 0,
 ) -> None:
-    """Silently increments a player's running clone counters in the 'Clones' tab."""
-    try:
-        df, ready = load_clones(conn)
-        if not ready:
-            return
-        now_str = now_local_str()
-        mask = df["Player"].astype(str) == str(player)
-        if mask.any():
-            idx = df[mask].index[0]
-            df.loc[idx, "Hands"] = int(df.loc[idx, "Hands"]) + 1
-            df.loc[idx, "VPIP"] = int(df.loc[idx, "VPIP"]) + int(vpip)
-            df.loc[idx, "PFR"] = int(df.loc[idx, "PFR"]) + int(pfr)
-            df.loc[idx, "CBet_Opp"] = int(df.loc[idx, "CBet_Opp"]) + int(cbet_opp)
-            df.loc[idx, "CBet_Made"] = int(df.loc[idx, "CBet_Made"]) + int(cbet_made)
-            df.loc[idx, "Saw_Flop"] = int(df.loc[idx, "Saw_Flop"]) + int(saw_flop)
-            df.loc[idx, "WTSD"] = int(df.loc[idx, "WTSD"]) + int(wtsd)
-            df.loc[idx, "WSD_Won"] = int(df.loc[idx, "WSD_Won"]) + int(wsd_won)
-            df.loc[idx, "Last_Updated"] = now_str
-        else:
-            new_row = pd.DataFrame([{
-                "Player": player,
-                "Hands": 1,
-                "VPIP": int(vpip),
-                "PFR": int(pfr),
-                "CBet_Opp": int(cbet_opp),
-                "CBet_Made": int(cbet_made),
-                "Saw_Flop": int(saw_flop),
-                "WTSD": int(wtsd),
-                "WSD_Won": int(wsd_won),
-                "Last_Updated": now_str,
-            }])
-            df = pd.concat([df, new_row], ignore_index=True)
-        conn.update(worksheet="Clones", data=df)
-    except Exception:
-        pass
+    """Single-hand wrapper around flush_clone_buffer for backwards compatibility."""
+    flush_clone_buffer(
+        conn,
+        player,
+        {
+            "hands": 1,
+            "vpip": int(vpip),
+            "pfr": int(pfr),
+            "cbet_opp": int(cbet_opp),
+            "cbet_made": int(cbet_made),
+            "saw_flop": int(saw_flop),
+            "wtsd": int(wtsd),
+            "wsd_won": int(wsd_won),
+        },
+    )
 
 
 def record_player_login(conn, player: str) -> None:
