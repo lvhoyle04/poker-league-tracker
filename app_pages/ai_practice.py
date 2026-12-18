@@ -56,7 +56,7 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
 
     # Optional Play-Up / Ladder mode (never restricts direct stake selection)
     ladder_on = st.toggle(
-        "🪜 Ladder Mode (Optional Play-Up: Finish Top 3 to unlock next bracket)",
+        "🪜 Ladder Mode (Optional Play-Up: Finish in Final 3 left to unlock next bracket)",
         value=False,
         key="ai_ladder_toggle",
         help="Optional progression mode. You can still pick any stakes bracket directly above anytime.",
@@ -134,16 +134,20 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
         )
         st.rerun()
 
-    # Optional Play-Up / Ladder Promotion Banner
-    if ladder_on and next_tier and hs["hands"] >= 1:
-        qualifies_play_up = (surviving_bots == 0) or (hero_rank <= 3 and hero_seat["stack"] >= start_stk)
+    # Optional Play-Up / Ladder Promotion Banner (Must be in the final 3 players left standing)
+    completed_hands = hs["hands"] if (hand and hand["finished"]) else max(0, hs["hands"] - 1)
+    if ladder_on and next_tier and completed_hands >= 1:
+        hero_alive = hero_seat["stack"] >= sb_val
+        total_left = (1 if hero_alive else 0) + surviving_bots
+        qualifies_play_up = hero_alive and total_left <= 3
         if qualifies_play_up:
             lp1, lp2 = st.columns([2.6, 1.4])
+            place_lbl = "Champion (#1)" if surviving_bots == 0 else f"Final {total_left} Left"
             lp1.success(
-                f"🪜 **Play-Up Qualified!** You're ranked **#{hero_rank} of 6** (`${hero_seat['stack']:,.2f}`). "
+                f"🪜 **Play-Up Qualified ({place_lbl})!** You outlasted the table with `${hero_seat['stack']:,.2f}`. "
                 f"Ready to move up to **{next_tier}**?"
             )
-            if lp2.button(f"⬆️ Move Up to Next Tier", type="primary", use_container_width=True, key="btn_ladder_up"):
+            if lp2.button("⬆️ Move Up to Next Tier", type="primary", use_container_width=True, key="btn_ladder_up"):
                 _flush_pending_clone_buffer(conn, user)
                 st.session_state["ai_stakes_select"] = next_tier
                 init_ai_trainer_state(preset_choice, user, stats_df, scenario_choice, user_ai_df, next_tier)
@@ -383,7 +387,7 @@ def render_ai_practice() -> None:
                 <div style="font-size:1.2rem;font-weight:800;color:{v_color};margin-bottom:8px;">{v_text}</div>
                 <div style="font-size:0.95rem;color:#E2E8F0;">
 - <b>Your Hand Equity:</b> {hit_pct:.1f}%<br>
-- <b>Required Equity to Call:</b> {req_eq_c if False else f"{req_equity:.1f}"}% ({pot_odds_ratio:.1f} : 1 pot odds)<br>
+- <b>Required Equity to Call:</b> {req_equity:.1f}% ({pot_odds_ratio:.1f} : 1 pot odds)<br>
 - <b>Quick Table Math:</b> {note}
                 </div>
             </div>
