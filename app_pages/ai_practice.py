@@ -37,6 +37,11 @@ def _flush_pending_clone_buffer(conn, user: str) -> None:
 
 @st.fragment
 def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_df: pd.DataFrame) -> None:
+    # Apply pending Ladder Mode promotion BEFORE the selectbox widget is instantiated
+    pending_tier = st.session_state.pop("_pending_stakes_tier", None)
+    if pending_tier and pending_tier in STAKES_TIERS:
+        st.session_state["ai_stakes_select"] = pending_tier
+
     cfg_c1, cfg_c2, cfg_c3, cfg_c4, cfg_c5, cfg_c6, cfg_c7 = st.columns([1.2, 1.2, 1.25, 0.72, 0.78, 0.85, 0.88])
     preset_choice = cfg_c1.selectbox(
         "AI Lineup",
@@ -149,7 +154,7 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
             )
             if lp2.button("⬆️ Move Up to Next Tier", type="primary", use_container_width=True, key="btn_ladder_up"):
                 _flush_pending_clone_buffer(conn, user)
-                st.session_state["ai_stakes_select"] = next_tier
+                st.session_state["_pending_stakes_tier"] = next_tier
                 init_ai_trainer_state(preset_choice, user, stats_df, scenario_choice, user_ai_df, next_tier)
                 start_new_sim_hand()
                 st.rerun()
