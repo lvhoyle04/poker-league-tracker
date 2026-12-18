@@ -26,6 +26,25 @@ STAKES_TIERS = {
     "Whale ($10M • $50K/$100K)": {"stack": 10000000.00, "sb": 50000.00, "bb": 100000.00, "step": 1.00, "ante": 250000.00},
 }
 
+STAKES_ORDER = list(STAKES_TIERS.keys())
+
+
+def get_next_stakes_tier(current_label: str):
+    if current_label in STAKES_ORDER:
+        idx = STAKES_ORDER.index(current_label)
+        if idx < len(STAKES_ORDER) - 1:
+            return STAKES_ORDER[idx + 1]
+    return None
+
+
+def get_hero_table_rank(seats: list) -> int:
+    """Returns hero's 1-indexed stack rank at the 6-max table (1 = chip leader)."""
+    if not seats:
+        return 6
+    hero_stack = float(seats[0]["stack"])
+    higher = sum(1 for s in seats[1:] if float(s["stack"]) > hero_stack + 0.001)
+    return 1 + higher
+
 
 def build_deck() -> list:
     return [(r, s) for r in range(2, 15) for s in ["s", "h", "d", "c"]]
