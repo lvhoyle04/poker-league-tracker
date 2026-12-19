@@ -10,6 +10,72 @@ except ImportError:
 
 from league_data import ROSTER, STARTING_BANKROLL
 
+CARD_THEMES = {
+    "Neon Royale": {
+        "back": "#10152B",
+        "back_primary": "#00F5D4",
+        "back_secondary": "#F472B6",
+        "pattern": '<path d="M0 10L10 0L20 10L10 20Z" fill="none" stroke="{primary}" stroke-width="1.2"/><circle cx="10" cy="10" r="2" fill="{secondary}"/>',
+        "face": "#F8FAFC",
+        "panel": "#E0F2FE",
+        "border": "#00F5D4",
+        "accent": "#7C3AED",
+        "suits": {"s": "#0F172A", "h": "#DC2626", "d": "#2563EB", "c": "#059669"},
+    },
+    "Classic Casino": {
+        "back": "#163B2D",
+        "back_primary": "#F5E6C8",
+        "back_secondary": "#C2413B",
+        "pattern": '<path d="M0 0L20 20M20 0L0 20" fill="none" stroke="{primary}" stroke-width="1"/><circle cx="10" cy="10" r="3" fill="none" stroke="{secondary}" stroke-width="1"/>',
+        "face": "#FFF8E7",
+        "panel": "#F3E9D3",
+        "border": "#C9B994",
+        "accent": "#A83232",
+        "suits": {"s": "#1F2937", "h": "#B42332", "d": "#B42332", "c": "#1F2937"},
+    },
+    "Royal Gold": {
+        "back": "#111827",
+        "back_primary": "#D4AF37",
+        "back_secondary": "#F5E6A6",
+        "pattern": '<path d="M3 15L5 6L10 11L15 6L17 15Z" fill="none" stroke="{primary}" stroke-width="1.2"/><circle cx="10" cy="17" r="1.5" fill="{secondary}"/>',
+        "face": "#FFF8E8",
+        "panel": "#F2E6C8",
+        "border": "#D4AF37",
+        "accent": "#8B1E3F",
+        "suits": {"s": "#172033", "h": "#9F263A", "d": "#9F263A", "c": "#176B58"},
+    },
+    "Midnight Galaxy": {
+        "back": "#1A1033",
+        "back_primary": "#A78BFA",
+        "back_secondary": "#22D3EE",
+        "pattern": '<circle cx="5" cy="5" r="1.5" fill="{primary}"/><circle cx="15" cy="15" r="2" fill="none" stroke="{secondary}" stroke-width="1"/><path d="M15 2V8M12 5H18" stroke="{primary}" stroke-width="1"/>',
+        "face": "#F1F5F9",
+        "panel": "#EDE9FE",
+        "border": "#A78BFA",
+        "accent": "#6D28D9",
+        "suits": {"s": "#172033", "h": "#DB2777", "d": "#7C3AED", "c": "#0891B2"},
+    },
+}
+
+FELT_THEMES = {
+    "Emerald Room": {
+        "center": "#065F46", "mid": "#064E3B", "edge": "#022C22",
+        "rim": "#1E293B", "glow": "#00F5D4",
+    },
+    "Blue Lounge": {
+        "center": "#1D4ED8", "mid": "#1E3A8A", "edge": "#172554",
+        "rim": "#172033", "glow": "#60A5FA",
+    },
+    "Crimson Club": {
+        "center": "#991B1B", "mid": "#7F1D1D", "edge": "#450A0A",
+        "rim": "#29202A", "glow": "#FB7185",
+    },
+    "Violet Night": {
+        "center": "#6D28D9", "mid": "#4C1D95", "edge": "#2E1065",
+        "rim": "#241B37", "glow": "#C084FC",
+    },
+}
+
 PWA_AND_NEON_CSS = """
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -371,9 +437,14 @@ def render_pot_chip_stack_svg(pot_amount: float) -> str:
     return f'<svg width="{width}" height="32" viewBox="0 0 {width} 32" xmlns="http://www.w3.org/2000/svg">{"".join(circles)}</svg>'
 
 
-def render_playing_cards_html(cards: list, hidden: bool = False, empty_slots: int = 0) -> str:
+def render_playing_cards_html(
+    cards: list,
+    hidden: bool = False,
+    empty_slots: int = 0,
+    deck_theme: str = "Neon Royale",
+) -> str:
+    theme = CARD_THEMES.get(deck_theme, CARD_THEMES["Neon Royale"])
     suit_symbols = {"s": "♠", "h": "♥", "d": "♦", "c": "♣"}
-    suit_colors = {"s": "#0F172A", "h": "#DC2626", "d": "#2563EB", "c": "#059669"}
     rank_labels = {14: "A", 13: "K", 12: "Q", 11: "J", 10: "10"}
 
     svgs = []
@@ -381,27 +452,53 @@ def render_playing_cards_html(cards: list, hidden: bool = False, empty_slots: in
         if hidden:
             svgs.append(
                 '<svg width="48" height="68" viewBox="0 0 60 84" style="margin:0 2px;">'
-                '<rect x="2" y="2" width="56" height="80" rx="7" fill="#1E293B" stroke="#00F5D4" stroke-width="2"/>'
-                '<rect x="7" y="7" width="46" height="70" rx="4" fill="none" stroke="#38BDF8" stroke-width="1" stroke-dasharray="4 3"/>'
-                '<text x="30" y="47" text-anchor="middle" fill="#00F5D4" font-size="18" font-family="sans-serif">♠</text></svg>'
+                f'<rect x="2" y="2" width="56" height="80" rx="7" fill="{theme["back"]}" stroke="{theme["back_primary"]}" stroke-width="2"/>'
+                '<defs><pattern id="backPattern" width="20" height="20" patternUnits="userSpaceOnUse">'
+                f'{theme["pattern"].format(primary=theme["back_primary"], secondary=theme["back_secondary"])}'
+                '</pattern></defs>'
+                '<rect x="7" y="7" width="46" height="70" rx="4" fill="url(#backPattern)" '
+                f'stroke="{theme["back_secondary"]}" stroke-width="1.2"/>'
+                f'<text x="30" y="48" text-anchor="middle" fill="{theme["back_primary"]}" '
+                'font-size="16" font-family="sans-serif">♠</text></svg>'
             )
         else:
             r_val, s_char = c
             r_txt = rank_labels.get(r_val, str(r_val))
             s_sym = suit_symbols[s_char]
-            s_col = suit_colors[s_char]
+            s_col = theme["suits"][s_char]
+            court_art = ""
+            if r_val in (11, 12, 13):
+                court_mark = {
+                    11: '<path d="M23 39L27 32L30 39L33 32L37 39L35 44H25Z" fill="none" stroke="{accent}" stroke-width="1.6"/><path d="M30 46V54" stroke="{accent}" stroke-width="1.5"/>',
+                    12: '<path d="M23 39L25 32L30 37L35 32L37 39Z" fill="none" stroke="{accent}" stroke-width="1.6"/><path d="M30 36L31.5 39L35 39.5L32.5 42L33 45.5L30 44L27 45.5L27.5 42L25 39.5L28.5 39Z" fill="{accent}"/>',
+                    13: '<path d="M22 39L24 31L28 37L30 29L32 37L36 31L38 39Z" fill="none" stroke="{accent}" stroke-width="1.6"/><path d="M30 29V25M27 27H33" stroke="{accent}" stroke-width="1.5"/>',
+                }[r_val].format(accent=theme["accent"])
+                court_art = (
+                    f'<path d="M20 25L30 20L40 25V59L30 64L20 59Z" fill="{theme["panel"]}" '
+                    f'stroke="{theme["accent"]}" stroke-width="1.2"/>'
+                    f'<text x="30" y="31" text-anchor="middle" fill="{theme["accent"]}" '
+                    f'font-size="9" font-weight="bold" font-family="serif">{r_txt}</text>'
+                    f'{court_mark}'
+                    f'<text x="30" y="58" text-anchor="middle" fill="{s_col}" '
+                    f'font-size="8" font-family="serif">{s_sym}</text>'
+                )
+            center_art = court_art or (
+                f'<text x="32" y="58" text-anchor="middle" fill="{s_col}" '
+                f'font-size="26" font-family="sans-serif">{s_sym}</text>'
+            )
             svgs.append(
                 f'<svg width="54" height="76" viewBox="0 0 60 84" style="margin:0 3px;">'
-                f'<rect x="2" y="2" width="56" height="80" rx="7" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>'
+                f'<rect x="2" y="2" width="56" height="80" rx="7" fill="{theme["face"]}" stroke="{theme["border"]}" stroke-width="2"/>'
                 f'<text x="10" y="21" fill="{s_col}" font-size="14" font-weight="bold" font-family="sans-serif">{r_txt}</text>'
                 f'<text x="10" y="35" fill="{s_col}" font-size="13" font-family="sans-serif">{s_sym}</text>'
-                f'<text x="32" y="58" text-anchor="middle" fill="{s_col}" font-size="26" font-family="sans-serif">{s_sym}</text></svg>'
+                f'{center_art}'
+                f'<text x="49" y="76" text-anchor="end" fill="{s_col}" font-size="9" font-family="sans-serif">{s_sym}</text></svg>'
             )
 
     for _ in range(max(0, empty_slots - len(cards))):
         svgs.append(
             '<svg width="54" height="76" viewBox="0 0 60 84" style="margin:0 3px;">'
-            '<rect x="2" y="2" width="56" height="80" rx="7" fill="rgba(2,44,34,0.55)" stroke="rgba(0,245,212,0.32)" stroke-width="1.5" stroke-dasharray="5 4"/>'
+            f'<rect x="2" y="2" width="56" height="80" rx="7" fill="rgba(2,44,34,0.55)" stroke="{theme["back_primary"]}" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="5 4"/>'
             '</svg>'
         )
 
@@ -410,8 +507,20 @@ def render_playing_cards_html(cards: list, hidden: bool = False, empty_slots: in
     return f'<div style="display:flex;justify-content:center;align-items:center;flex-wrap:wrap;">{"".join(svgs)}</div>'
 
 
-def render_neon_poker_table_html(hand: dict, seats: list) -> str:
+def render_neon_poker_table_html(
+    hand: dict,
+    seats: list,
+    deck_theme: str = "Neon Royale",
+    felt_theme: str = "Emerald Room",
+) -> str:
     """Renders the 6-max Neon Felt Table with directional chip-flight badges and winner pot scoop highlights."""
+    felt_style = FELT_THEMES.get(felt_theme, FELT_THEMES["Emerald Room"])
+    felt_css = (
+        f'background:radial-gradient(ellipse at center, {felt_style["center"]} 0%, '
+        f'{felt_style["mid"]} 52%, {felt_style["edge"]} 100%);'
+        f'border-color:{felt_style["rim"]};outline-color:{felt_style["glow"]};'
+        f'box-shadow:inset 0 0 40px rgba(0,0,0,0.65), 0 0 28px {felt_style["glow"]}33;'
+    )
     in_hand_map = {p["seat_idx"]: p for p in hand["players"]}
     turn_seat_idx = -1
     if not hand["finished"] and hand["players"]:
@@ -450,7 +559,9 @@ def render_neon_poker_table_html(hand: dict, seats: list) -> str:
                 pod_cls = "seat-pod"
 
             show_cards = hand["finished"] and not bp["folded"]
-            cards_mini = render_playing_cards_html(bp["hole"], hidden=not show_cards)
+            cards_mini = render_playing_cards_html(
+                bp["hole"], hidden=not show_cards, deck_theme=deck_theme
+            )
 
             if is_winner:
                 motion_tag = f'<div class="winner-chip-tag">🏆 +${winner_payout:.2f} SCOOPED</div>'
@@ -478,14 +589,16 @@ def render_neon_poker_table_html(hand: dict, seats: list) -> str:
         hero_motion_banner = f'<div class="chip-flight-tag" style="margin-bottom:8px;">🪙 YOUR CHIPS TO POT: +${mover_totals[0]:.2f}</div><br>'
 
     pot_chips_svg = render_pot_chip_stack_svg(hand["pot"])
-    board_slots_html = render_playing_cards_html(hand["board"], hidden=False, empty_slots=5)
+    board_slots_html = render_playing_cards_html(
+        hand["board"], hidden=False, empty_slots=5, deck_theme=deck_theme
+    )
     last_log = hand["log"][-1] if hand["log"] else ""
 
     return (
         f'<div class="poker-room-wrap">'
         f'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:10px;">'
         f'{"".join(bot_pods)}</div>'
-        f'<div class="felt-oval">'
+        f'<div class="felt-oval" style="{felt_css}">'
         f'<div style="font-size:0.74rem;color:#A7F3D0;letter-spacing:0.12em;font-weight:800;text-transform:uppercase;">'
         f'{hand["street"]} • CURRENT BET: ${hand["current_bet"]:.2f}</div>'
         f'<div class="pot-pill">{pot_chips_svg}'

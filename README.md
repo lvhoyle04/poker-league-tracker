@@ -30,6 +30,7 @@ The app uses PIN-authenticated routing (`st.navigation`) with a persistent top K
 - **Solo 6-Max Neon Felt Table (`$0.05 / $0.10`):** Full 6-max Texas Hold'em simulator with quick bet-sizing buttons (`½ Pot`, `¾ Pot`, `Pot`, `All-In`), post-fold board runouts, and positional P/L tracking (`BTN`, `CO`, `HJ`, `UTG`, `SB`, `BB`).
 - **6 AI Opponent Lineups:** Includes **League Clones (Real Roster)** modeled on `Lukas`, `Brenden`, `Wes`, `Caleb`, `Jackson`, and `Daniel`, plus **Leak-Targeted Pool**, **Mixed League Table**, **Casual Home Game**, **Balanced 6-Max**, and **Shark Tank**.
 - **4 Scenario Drills:** **Standard 6-Max Cash**, **Hourly Bomb Pot Drill** (`$0.25` ante straight to flop), **7-2 Bounty Bluff Challenge** (dealt `7♦2♣` every hand), and **20 BB Short-Stack Drill**.
+- **Table Customization:** Choose from four matched card decks—**Neon Royale**, **Classic Casino**, **Royal Gold**, and **Midnight Galaxy**—with coordinated card backs, suit colors, and stylized Jack/Queen/King artwork; pick from four felt colors and optionally enable chip/action sounds.
 - **Equity Advisor & Leak Diagnostics:** Live Monte Carlo equity vs. pot-odds advisor, automated post-hand decision report cards (`+EV Call` vs. `-EV Call Leak`), and session-end coaching on `VPIP %`, `PFR %`, `Flop C-Bet %`, `WTSD %`, and `Won at SD %`.
 - **Odds Calculator & Range Matrix:** Interactive Flop/Turn outs calculator (with Rule of 4 & 2 shortcuts), color-coded 13×13 6-max starting hand matrix, draw probability tables, and 7-card river hand rankings.
 
@@ -55,7 +56,7 @@ poker-league-tracker/
 ├── streamlit_app.py              # Main entrypoint, PIN auth gate, top HUD strip & page router
 ├── league_data.py                # Google Sheets I/O, stats engine, Elo/Monte Carlo math & recap builder
 ├── state_manager.py              # Session state initialization and post-commit live state reset
-├── ui_visuals.py                 # Custom dark-neon CSS, PWA mobile styling & felt table renderer
+├── ui_visuals.py                 # Custom dark-neon CSS, PWA styling, themed card decks & felt renderer
 ├── ai_engine.py                  # 6-max Hold'em hand evaluator, bot logic, leak tracking & equity math
 ├── requirements.txt              # Python dependencies
 ├── .streamlit/
@@ -63,7 +64,7 @@ poker-league-tracker/
 └── app_pages/
     ├── league_hub.py             # Standings, charts, host personas, prop bets, Hall of Fame & chat
     ├── night_control.py          # 3-hour voice/chime clock, live rebuys, early exits, side pots & chip audit
-    ├── ai_practice.py            # 6-max AI simulator, drills, equity advisor, outs calculator & 13x13 matrix
+    ├── ai_practice.py            # AI simulator, deck/felt customization, sounds, drills & odds tools
     ├── player_locker.py          # Player scouting profiles, bankroll arcs & saved AI practice logs
     ├── season_and_rules.py       # 5,000-trial Monte Carlo simulator, finale tiebreakers, chips & deck log
     └── admin_vault.py            # Commissioner-only login audit dashboard & CSV export
@@ -90,7 +91,7 @@ poker-league-tracker/
 
 ## 🗄️ Google Sheets Database Schema
 
-Create a Google Sheet with **three worksheet tabs** and exact Row 1 headers:
+Create a Google Sheet with **four worksheet tabs**, using these exact tab names and Row 1 headers (paste each header row starting in cell A1):
 
 1. **`Ledger`**
    ```text
@@ -106,6 +107,11 @@ Create a Google Sheet with **three worksheet tabs** and exact Row 1 headers:
    Timestamp | Player | Event
    ```
    *(Dedicated audit worksheet populated on PIN unlock and displayed exclusively in the Commissioner's `Admin Vault`.)*
+4. **`Clones`**
+   ```text
+   Player | Hands | VPIP | PFR | CBet_Opp | CBet_Made | Saw_Flop | WTSD | WSD_Won | Last_Updated
+   ```
+   *(Stores accumulated AI practice statistics used to tune the League Clone opponents.)*
 
 ---
 
@@ -119,47 +125,46 @@ pip install -r requirements.txt
 ```
 
 ### 2. Configure Secrets (`.streamlit/secrets.toml`)
-Create `.streamlit/secrets.toml` locally (or paste into **App Settings → Secrets** on Streamlit Community Cloud):
+Create `.streamlit/secrets.toml` in the project root locally (or paste the TOML into **App Settings → Secrets** on Streamlit Community Cloud). A downloaded Google service-account JSON key is **not** itself a TOML file: copy the values for `project_id`, `private_key_id`, `private_key`, `client_email`, `client_id`, and the URL fields into the matching entries below. Keep the `\n` escapes in the JSON `private_key` value. Set `spreadsheet` to your Google Sheet URL, and choose a distinct 4-digit PIN for each player. Share the Sheet with the service account's `client_email` as an Editor. If the local file is missing, the app will show a setup message instead of opening the login screen. Keep credentials private; `.streamlit/secrets.toml` is excluded by `.gitignore`. Restart Streamlit after saving the file.
 
 ```toml
 [connections.gsheets]
-spreadsheet = "[https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit](https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit)"
+spreadsheet = "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
 type = "service_account"
 project_id = "your-gcp-project-id"
 private_key_id = "your-private-key-id"
 private_key = "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 client_email = "your-service-account@your-project.iam.gserviceaccount.com"
 client_id = "your-client-id"
-auth_uri = "[https://accounts.google.com/o/oauth2/auth](https://accounts.google.com/o/oauth2/auth)"
-token_uri = "[https://oauth2.googleapis.com/token](https://oauth2.googleapis.com/token)"
-auth_provider_x509_cert_url = "[https://www.googleapis.com/oauth2/v1/certs](https://www.googleapis.com/oauth2/v1/certs)"
-client_x509_cert_url = "[https://www.googleapis.com/robot/v1/metadata/x509/](https://www.googleapis.com/robot/v1/metadata/x509/)..."
+auth_uri = "https://accounts.google.com/o/oauth2/auth"
+token_uri = "https://oauth2.googleapis.com/token"
+auth_provider_x509_cert_url = "https://www.googleapis.com/oauth2/v1/certs"
+client_x509_cert_url = "https://www.googleapis.com/robot/v1/metadata/x509/YOUR_SERVICE_ACCOUNT_EMAIL"
 
 [players.Lukas]
-pin = "0000"
+pin = "REPLACE_WITH_4_DIGIT_PIN"
 is_admin = true
 
 [players.Brenden]
-pin = "0000"
+pin = "REPLACE_WITH_4_DIGIT_PIN"
 is_admin = false
 
 [players.Wes]
-pin = "0000"
+pin = "REPLACE_WITH_4_DIGIT_PIN"
 is_admin = false
 
 [players.Caleb]
-pin = "0000"
+pin = "REPLACE_WITH_4_DIGIT_PIN"
 is_admin = false
 
 [players.Jackson]
-pin = "0000"
+pin = "REPLACE_WITH_4_DIGIT_PIN"
 is_admin = false
 
 [players.Daniel]
-pin = "0000"
+pin = "REPLACE_WITH_4_DIGIT_PIN"
 is_admin = false
 ```
-*(Share your Google Sheet with `client_email` as **Editor** so the app can read and append rows.)*
 
 ### 3. Run Locally
 ```bash

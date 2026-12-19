@@ -1,4 +1,5 @@
 import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 
 st.set_page_config(
     page_title="Season 1 Poker League HUD",
@@ -31,6 +32,17 @@ from app_pages.admin_vault import render_admin_vault
 st.markdown(PWA_AND_NEON_CSS, unsafe_allow_html=True)
 ensure_state(ROSTER)
 
+try:
+    app_secrets = st.secrets
+    players_cfg = app_secrets.get("players", {})
+except StreamlitSecretNotFoundError:
+    st.error(
+        "Streamlit secrets are not configured. Create "
+        "`.streamlit/secrets.toml` in the project root using the README setup "
+        "instructions, or add the values under App Settings → Secrets on Streamlit Cloud."
+    )
+    st.stop()
+
 # ==========================================
 # 1. PIN AUTHENTICATION GATE
 # ==========================================
@@ -48,9 +60,10 @@ if not st.session_state.authenticated_user:
         selected_player = st.selectbox("Player", ROSTER)
         pin_input = st.text_input("4-Digit PIN", type="password", max_chars=4)
         if st.button("Unlock Terminal", use_container_width=True, type="primary"):
-            players_cfg = st.secrets.get("players", {})
             player_record = players_cfg.get(selected_player, {})
-            if str(pin_input) == str(player_record.get("pin", "")):
+            if not player_record.get("pin"):
+                st.error(f"PIN configuration is missing for {selected_player}. Check the `[players.{selected_player}]` section in your secrets.")
+            elif str(pin_input) == str(player_record["pin"]):
                 st.session_state.authenticated_user = selected_player
                 st.session_state.is_admin = bool(player_record.get("is_admin", False))
                 record_player_login(get_gsheets_conn(), selected_player)

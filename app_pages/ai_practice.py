@@ -1,8 +1,12 @@
+import json
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from state_manager import reset_ai_session_state
 from league_data import fmt_signed_usd, append_chat_row, load_chat, flush_clone_buffer
 from ui_visuals import (
+    CARD_THEMES,
+    FELT_THEMES,
     render_playing_cards_html,
     render_neon_poker_table_html,
     build_starting_hand_matrix_html,
@@ -58,6 +62,26 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
         list(STAKES_TIERS.keys()),
         key="ai_stakes_select",
     )
+
+    with st.expander("🎨 Table look & sound", expanded=False):
+        look_c1, look_c2, look_c3 = st.columns(3)
+        deck_theme = look_c1.selectbox(
+            "Matched card deck",
+            list(CARD_THEMES),
+            key="ai_deck_theme",
+            help="Each deck pairs its card back with matching suit colors and court-card artwork.",
+        )
+        felt_theme = look_c2.selectbox(
+            "Table felt",
+            list(FELT_THEMES),
+            key="ai_felt_theme",
+        )
+        sounds_on = look_c3.toggle(
+            "Chip/action sounds",
+            value=False,
+            key="ai_action_sounds",
+            help="Optional short sound effects for new deals and table actions.",
+        )
 
     # Optional Play-Up / Ladder mode (never restricts direct stake selection)
     ladder_on = st.toggle(
@@ -170,8 +194,22 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
 
     if not hand:
         st.info("Pick your **Stakes / Stack Size** and click **Start & Deal 🃏** above to sit at the 6-max Neon Felt table. Clone stats batch-sync automatically every 5 hands.")
+        sound_event = ""
     else:
-        st.markdown(render_neon_poker_table_html(hand, st.session_state.sim_seats), unsafe_allow_html=True)
+        st.markdown(
+            render_neon_poker_table_html(
+                hand,
+                st.session_state.sim_seats,
+                deck_theme=deck_theme,
+                felt_theme=felt_theme,
+            ),
+            unsafe_allow_html=True,
+        )
+        sound_event = (
+            f'{st.session_state.sim_hand_num}:'
+            f'{len(hand.get("log", []))}:'
+            f'{hand.get("log", [""])[-1]}'
+        )
 
         if hand["finished"]:
             st.success(hand["result_banner"])
@@ -190,7 +228,12 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
                 bounty_tag = " 🎯 (7-2 BOUNTY HAND!)" if is_72_offsuit(hero_p["hole"]) else ""
                 fold_tag = " [FOLDED — WATCHING RUNOUT]" if hero_p["folded"] else ""
                 st.markdown(f"**Your Seat ({hero_p['pos']}){bounty_tag}{fold_tag}**")
-                st.markdown(render_playing_cards_html(hero_p["hole"], hidden=False), unsafe_allow_html=True)
+                st.markdown(
+                    render_playing_cards_html(
+                        hero_p["hole"], hidden=False, deck_theme=deck_theme
+                    ),
+                    unsafe_allow_html=True,
+                )
 
             with h_right:
                 if not hand["finished"] and not hero_p["folded"] and not hero_p["all_in"]:
@@ -306,6 +349,67 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
         for idx, pos_lbl in enumerate(["BTN", "CO", "HJ", "UTG", "SB", "BB"]):
             val = pos_dict.get(pos_lbl, 0.0)
             p_cols[idx].metric(pos_lbl, fmt_signed_usd(val))
+
+    components.html(
+        f"""
+        <div style="font:12px sans-serif;color:#94A3B8;text-align:right;">
+            <button id="sound-test" style="background:#111827;color:#E2E8F0;border:1px solid #475569;border-radius:7px;padding:5px 9px;cursor:pointer;">
+                🔔 Test sound
+            </button>
+            <span id="sound-status" style="margin-left:6px;"></span>
+        </div>
+        <script>
+            const soundsEnabled = {json.dumps(sounds_on)};
+            const eventId = {json.dumps(sound_event)};
+            const button = document.getElementById("sound-test");
+            const status = document.getElementById("sound-status");
+            let audioContext;
+
+            function playChipSound() {{
+                audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+                return audioContext.resume().then(() => {{
+                    const now = audioContext.currentTime;
+                    const tone = audioContext.createOscillator();
+                    const volume = audioContext.createGain();
+                    tone.type = "triangle";
+                    tone.frequency.setValueAtTime(1250, now);
+                    tone.frequency.exponentialRampToValueAtTime(760, now + 0.045);
+                    volume.gain.setValueAtTime(0.0001, now);
+                    volume.gain.exponentialRampToValueAtTime(0.12, now + 0.006);
+                    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+                    tone.connect(volume);
+                    volume.connect(audioContext.destination);
+                    tone.start(now);
+                    tone.stop(now + 0.08);
+                }});
+            }}
+
+            button.addEventListener("click", () => {{
+                if (!soundsEnabled) {{
+                    status.textContent = "Turn on Chip/action sounds first.";
+                    return;
+                }}
+                playChipSound().then(() => {{
+                    status.textContent = "Sound is on.";
+                }}).catch(() => {{
+                    status.textContent = "Audio is unavailable in this browser.";
+                }});
+            }});
+
+            try {{
+                if (soundsEnabled && eventId && localStorage.getItem("poker_ai_last_sound_event") !== eventId) {{
+                    localStorage.setItem("poker_ai_last_sound_event", eventId);
+                    playChipSound().catch(() => {{
+                        status.textContent = "Tap Test sound to enable audio in this browser.";
+                    }});
+                }}
+            }} catch (error) {{
+                status.textContent = "Tap Test sound to enable audio in this browser.";
+            }}
+        </script>
+        """,
+        height=42,
+    )
 
 
 def render_ai_practice() -> None:
