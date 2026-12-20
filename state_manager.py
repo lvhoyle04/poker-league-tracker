@@ -20,6 +20,13 @@ def ensure_state(roster: list) -> None:
         "sim_hand": None,
         "sim_game_over": "",
         "sim_session_saved": False,
+        "sim_replay_history": [],
+        "sim_replay_idx": -1,
+        "sim_pos_lock": "Any / Rotate",
+        "sim_goal_buyins": 0.0,
+        "sim_stoploss_buyins": 0.0,
+        "sim_auto_deal": False,
+        "sim_compact_mode": False,
     }
     for key, val in defaults.items():
         if key not in st.session_state:
@@ -35,6 +42,8 @@ def reset_ai_session_state() -> None:
     st.session_state.sim_hand = None
     st.session_state.sim_game_over = ""
     st.session_state.sim_session_saved = False
+    st.session_state.sim_replay_history = []
+    st.session_state.sim_replay_idx = -1
 
 
 def reset_live_night_state() -> None:
