@@ -550,6 +550,17 @@ PWA_AND_NEON_CSS = """
         text-align: center;
         margin: 10px 0;
     }
+    .felt-bots-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 6px;
+        margin-bottom: 10px;
+    }
+    @media (max-width: 820px) {
+        .felt-bots-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
     .pot-pill {
         display: inline-flex;
         align-items: center;
@@ -834,7 +845,7 @@ def render_neon_poker_table_html(
     deck_theme: str = "Neon Royale",
     felt_theme: str = "Emerald Room",
 ) -> str:
-    """Renders a full 6-max oval felt table with all 5 bots, outlined community slots, and your outlined hole cards directly on the felt."""
+    """Renders a compact, wide 6-max oval felt table: 5 bots in one top row, wide community rail, horizontal hero seat."""
     felt_style = FELT_THEMES.get(felt_theme, FELT_THEMES["Emerald Room"])
     is_light_felt = felt_theme in ("Pure Ivory White", "Alabaster Cream")
     street_color = "#1E293B" if is_light_felt else "#A7F3D0"
@@ -842,11 +853,11 @@ def render_neon_poker_table_html(
     felt_css = (
         f'background:radial-gradient(ellipse at center, {felt_style["center"]} 0%, '
         f'{felt_style["mid"]} 52%, {felt_style["edge"]} 100%);'
-        f'border:8px solid {felt_style["rim"]};'
+        f'border:7px solid {felt_style["rim"]};'
         f'outline:2px solid {felt_style["glow"]};'
-        f'border-radius:110px;'
-        f'padding:22px 24px;'
-        f'box-shadow:inset 0 0 54px rgba(0,0,0,0.68), 0 0 28px {felt_style["glow"]}33;'
+        f'border-radius:76px;'
+        f'padding:14px 18px;'
+        f'box-shadow:inset 0 0 48px rgba(0,0,0,0.68), 0 0 26px {felt_style["glow"]}33;'
     )
 
     in_hand_map = {p["seat_idx"]: p for p in hand["players"]}
@@ -868,10 +879,10 @@ def render_neon_poker_table_html(
         bp = in_hand_map.get(seat_idx)
         if not bp and seat_obj["stack"] < 0.05:
             return (
-                f'<div class="seat-pod-folded">'
-                f'<div style="font-size:0.66rem;color:#F472B6;font-weight:700;">ELIMINATED</div>'
-                f'<div style="font-size:0.88rem;font-weight:800;color:#94A3B8;">{seat_obj["name"]}</div>'
-                f'<div style="font-size:0.78rem;color:#F472B6;">$0.00</div></div>'
+                f'<div class="seat-pod-folded" style="padding:6px 8px;min-width:0;">'
+                f'<div style="font-size:0.62rem;color:#F472B6;font-weight:700;">ELIMINATED</div>'
+                f'<div style="font-size:0.82rem;font-weight:800;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{seat_obj["name"]}</div>'
+                f'<div style="font-size:0.74rem;color:#F472B6;">$0.00</div></div>'
             )
         if not bp:
             return ""
@@ -892,27 +903,29 @@ def render_neon_poker_table_html(
         )
 
         if is_winner:
-            motion_tag = f'<div class="winner-chip-tag">🏆 +${winner_payout:.2f} SCOOPED</div>'
+            motion_tag = f'<div class="winner-chip-tag" style="margin-top:3px;font-size:0.66rem;">🏆 +${winner_payout:.2f}</div>'
         elif not hand["finished"] and mover_totals.get(seat_idx, 0.0) > 0:
-            motion_tag = f'<div class="chip-flight-tag">🪙 +${mover_totals[seat_idx]:.2f} ➔ POT</div>'
+            motion_tag = f'<div class="chip-flight-tag" style="margin-top:3px;font-size:0.65rem;">🪙 +${mover_totals[seat_idx]:.2f}</div>'
         elif bp["bet"] > 0:
-            motion_tag = f'<div class="bet-chip-tag">In Street: ${bp["bet"]:.2f}</div>'
+            motion_tag = f'<div class="bet-chip-tag" style="margin-top:3px;font-size:0.66rem;">Bet ${bp["bet"]:.2f}</div>'
         else:
             motion_tag = ""
 
         return (
-            f'<div class="{pod_cls}">'
-            f'<div style="font-size:0.66rem;color:#38BDF8;font-weight:700;"><span class="pos-puck">{bp["pos"]}</span>{bp["style"]}</div>'
-            f'<div style="font-size:0.9rem;font-weight:800;color:#F8FAFC;margin-top:2px;">{bp["name"]}</div>'
-            f'<div style="font-size:0.8rem;color:#00F5D4;font-weight:700;margin-bottom:4px;">${seat_obj["stack"]:.2f} ({int(round(seat_obj["stack"]/0.10))} BB)</div>'
+            f'<div class="{pod_cls}" style="padding:6px 8px;min-width:0;">'
+            f'<div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:0.62rem;color:#38BDF8;font-weight:700;">'
+            f'<span class="pos-puck" style="margin:0;">{bp["pos"]}</span>'
+            f'<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{bp["style"]}</span></div>'
+            f'<div style="font-size:0.84rem;font-weight:800;color:#F8FAFC;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{bp["name"]}</div>'
+            f'<div style="font-size:0.74rem;color:#00F5D4;font-weight:700;margin-bottom:3px;">${seat_obj["stack"]:.2f} ({int(round(seat_obj["stack"]/0.10))} BB)</div>'
             f'{cards_mini}{motion_tag}'
-            f'<div style="font-size:0.72rem;color:#FBBF24;margin-top:4px;font-weight:700;">{bp["last_action"]}</div>'
+            f'<div style="font-size:0.68rem;color:#FBBF24;margin-top:3px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{bp["last_action"]}</div>'
             f'</div>'
         )
 
     bot_row_html = "".join(_bot_pod(i) for i in range(1, 6))
 
-    # --- Hero Seat (directly on the bottom edge of the felt) ---
+    # --- Hero Seat (horizontal, compact rail on bottom of felt) ---
     hero_p = in_hand_map.get(0)
     hero_stack = float(seats[0]["stack"]) if seats else 0.0
     hero_cards_html = render_playing_cards_html(
@@ -926,7 +939,7 @@ def render_neon_poker_table_html(
     hero_bet = hero_p["bet"] if hero_p else 0.0
 
     if hand["finished"] and (0 in winner_seats):
-        hero_badge = f'<div class="winner-chip-tag">🏆 +${winner_payout:.2f} SCOOPED TO YOUR STACK</div>'
+        hero_badge = f'<div class="winner-chip-tag">🏆 +${winner_payout:.2f} SCOOPED</div>'
         hero_pod_cls = "seat-pod-winner"
     elif hero_p and hero_p["folded"]:
         hero_badge = '<div class="bet-chip-tag" style="opacity:0.7;">FOLDED</div>'
@@ -935,7 +948,7 @@ def render_neon_poker_table_html(
         hero_badge = f'<div class="chip-flight-tag">🪙 +${mover_totals[0]:.2f} ➔ POT</div>'
         hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
     elif hero_bet > 0:
-        hero_badge = f'<div class="bet-chip-tag">In Street: ${hero_bet:.2f}</div>'
+        hero_badge = f'<div class="bet-chip-tag">Bet ${hero_bet:.2f}</div>'
         hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
     else:
         hero_badge = ""
@@ -948,33 +961,36 @@ def render_neon_poker_table_html(
     last_log = hand["log"][-1] if hand["log"] else ""
 
     return (
-        f'<div class="poker-room-wrap">'
+        f'<div class="poker-room-wrap" style="padding:10px 12px;">'
         f'<div class="felt-oval" style="{felt_css}">'
-        # Top rail: 5 bot seats on the felt
-        f'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:16px;">'
-        f'{bot_row_html}</div>'
-        # Center rail: betting line + pot + 5 outlined community card slots
-        f'<div style="border:1.5px dashed {outline_col};border-radius:26px;padding:14px 16px;margin:0 auto 16px auto;max-width:560px;background:rgba(0,0,0,0.16);">'
-        f'<div style="font-size:0.72rem;color:{street_color};letter-spacing:0.12em;font-weight:800;text-transform:uppercase;">'
-        f'{hand["street"]} • CURRENT BET: ${hand["current_bet"]:.2f}</div>'
-        f'<div class="pot-pill">{pot_chips_svg}'
-        f'<div style="text-align:left;"><div style="font-size:0.65rem;color:#94A3B8;text-transform:uppercase;">CENTER POT</div>'
-        f'<div style="font-size:1.3rem;font-weight:900;color:#F8FAFC;">${hand["pot"]:.2f} <span style="font-size:0.82rem;color:#00F5D4;">({hand["pot"]/0.10:.1f} BB)</span></div></div></div><br>'
-        f'<div style="font-size:0.62rem;color:{street_color};opacity:0.75;letter-spacing:0.1em;margin-bottom:6px;">COMMUNITY CARDS</div>'
-        f'{board_slots_html}'
-        f'<div style="font-size:0.76rem;color:#CBD5E1;margin-top:10px;background:rgba(5,8,15,0.62);display:inline-block;padding:4px 12px;border-radius:999px;">{last_log}</div>'
+        # Top rail: all 5 bot seats forced onto a single wide row (responsive on mobile)
+        f'<div class="felt-bots-grid">{bot_row_html}</div>'
+        # Center rail: wide community & pot container
+        f'<div style="border:1.5px dashed {outline_col};border-radius:20px;padding:10px 18px;margin:0 auto 10px auto;width:94%;max-width:960px;background:rgba(0,0,0,0.18);">'
+        f'<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px;margin-bottom:6px;">'
+        f'<div style="font-size:0.7rem;color:{street_color};letter-spacing:0.1em;font-weight:800;text-transform:uppercase;">'
+        f'{hand["street"]} • BET: ${hand["current_bet"]:.2f}</div>'
+        f'<div class="pot-pill" style="margin:0;padding:4px 14px;">{pot_chips_svg}'
+        f'<div style="text-align:left;"><div style="font-size:0.6rem;color:#94A3B8;text-transform:uppercase;">POT</div>'
+        f'<div style="font-size:1.15rem;font-weight:900;color:#F8FAFC;">${hand["pot"]:.2f} <span style="font-size:0.76rem;color:#00F5D4;">({hand["pot"]/0.10:.1f} BB)</span></div></div></div>'
         f'</div>'
-        # Bottom rail: Your seat + 2 outlined personal hole-card slots right on the felt
+        f'{board_slots_html}'
+        f'<div style="font-size:0.72rem;color:#CBD5E1;margin-top:6px;background:rgba(5,8,15,0.62);display:inline-block;padding:2px 10px;border-radius:999px;">{last_log}</div>'
+        f'</div>'
+        # Bottom rail: horizontal hero seat + outlined personal card box
         f'<div style="display:flex;justify-content:center;">'
-        f'<div class="{hero_pod_cls}" style="min-width:230px;padding:10px 18px;border-radius:18px;">'
-        f'<div style="font-size:0.68rem;color:#38BDF8;font-weight:700;letter-spacing:0.08em;">'
+        f'<div class="{hero_pod_cls}" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px;padding:8px 18px;border-radius:16px;max-width:640px;width:100%;">'
+        f'<div style="text-align:left;min-width:150px;">'
+        f'<div style="font-size:0.66rem;color:#38BDF8;font-weight:700;letter-spacing:0.08em;">'
         f'<span class="pos-puck">{hero_pos}</span>YOUR SEAT</div>'
-        f'<div style="font-size:0.88rem;color:#00F5D4;font-weight:800;margin:2px 0 6px 0;">${hero_stack:.2f} ({int(round(hero_stack/0.10))} BB)</div>'
-        f'<div style="display:inline-block;border:1.5px dashed {outline_col};border-radius:12px;padding:6px 10px;background:rgba(0,0,0,0.18);">'
-        f'<div style="font-size:0.58rem;color:#CBD5E1;letter-spacing:0.1em;margin-bottom:4px;">YOUR CARDS</div>'
+        f'<div style="font-size:0.95rem;color:#00F5D4;font-weight:800;">${hero_stack:.2f} <span style="font-size:0.76rem;color:#94A3B8;">({int(round(hero_stack/0.10))} BB)</span></div>'
+        f'<div style="font-size:0.72rem;color:#FBBF24;font-weight:700;">{hero_action}</div>'
+        f'{hero_badge}'
+        f'</div>'
+        f'<div style="display:flex;align-items:center;gap:8px;border:1.5px dashed {outline_col};border-radius:12px;padding:4px 10px;background:rgba(0,0,0,0.2);">'
+        f'<div style="font-size:0.58rem;color:#CBD5E1;letter-spacing:0.08em;writing-mode:vertical-rl;transform:rotate(180deg);">HOLE</div>'
         f'{hero_cards_html}'
-        f'</div><br>{hero_badge}'
-        f'<div style="font-size:0.74rem;color:#FBBF24;margin-top:4px;font-weight:700;">{hero_action}</div>'
+        f'</div>'
         f'</div></div>'
         f'</div></div>'
     )
