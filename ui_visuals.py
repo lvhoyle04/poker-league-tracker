@@ -845,7 +845,7 @@ def render_neon_poker_table_html(
     deck_theme: str = "Neon Royale",
     felt_theme: str = "Emerald Room",
 ) -> str:
-    """Renders a compact, wide 6-max oval felt table: 5 bots in one top row, wide community rail, horizontal hero seat."""
+    """Renders a compact, wide 6-max oval felt table: 5 bots in one top row, wide community rail, slim hero seat."""
     felt_style = FELT_THEMES.get(felt_theme, FELT_THEMES["Emerald Room"])
     is_light_felt = felt_theme in ("Pure Ivory White", "Alabaster Cream")
     street_color = "#1E293B" if is_light_felt else "#A7F3D0"
@@ -856,7 +856,7 @@ def render_neon_poker_table_html(
         f'border:7px solid {felt_style["rim"]};'
         f'outline:2px solid {felt_style["glow"]};'
         f'border-radius:76px;'
-        f'padding:14px 18px;'
+        f'padding:12px 16px;'
         f'box-shadow:inset 0 0 48px rgba(0,0,0,0.68), 0 0 26px {felt_style["glow"]}33;'
     )
 
@@ -925,7 +925,7 @@ def render_neon_poker_table_html(
 
     bot_row_html = "".join(_bot_pod(i) for i in range(1, 6))
 
-    # --- Hero Seat (horizontal, compact rail on bottom of felt) ---
+    # --- Hero Seat (single slim rail on bottom of felt; no duplicate card row outside) ---
     hero_p = in_hand_map.get(0)
     hero_stack = float(seats[0]["stack"]) if seats else 0.0
     hero_cards_html = render_playing_cards_html(
@@ -939,16 +939,16 @@ def render_neon_poker_table_html(
     hero_bet = hero_p["bet"] if hero_p else 0.0
 
     if hand["finished"] and (0 in winner_seats):
-        hero_badge = f'<div class="winner-chip-tag">🏆 +${winner_payout:.2f} SCOOPED</div>'
+        hero_badge = f'<span class="winner-chip-tag" style="margin-top:0;">🏆 +${winner_payout:.2f} SCOOPED</span>'
         hero_pod_cls = "seat-pod-winner"
     elif hero_p and hero_p["folded"]:
-        hero_badge = '<div class="bet-chip-tag" style="opacity:0.7;">FOLDED</div>'
+        hero_badge = '<span class="bet-chip-tag" style="margin-top:0;opacity:0.7;">FOLDED</span>'
         hero_pod_cls = "seat-pod-folded"
     elif not hand["finished"] and mover_totals.get(0, 0.0) > 0:
-        hero_badge = f'<div class="chip-flight-tag">🪙 +${mover_totals[0]:.2f} ➔ POT</div>'
+        hero_badge = f'<span class="chip-flight-tag" style="margin-top:0;">🪙 +${mover_totals[0]:.2f} ➔ POT</span>'
         hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
     elif hero_bet > 0:
-        hero_badge = f'<div class="bet-chip-tag">Bet ${hero_bet:.2f}</div>'
+        hero_badge = f'<span class="bet-chip-tag" style="margin-top:0;">Bet ${hero_bet:.2f}</span>'
         hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
     else:
         hero_badge = ""
@@ -961,12 +961,12 @@ def render_neon_poker_table_html(
     last_log = hand["log"][-1] if hand["log"] else ""
 
     return (
-        f'<div class="poker-room-wrap" style="padding:10px 12px;">'
+        f'<div class="poker-room-wrap" style="padding:10px 12px;margin-bottom:8px;">'
         f'<div class="felt-oval" style="{felt_css}">'
         # Top rail: all 5 bot seats forced onto a single wide row (responsive on mobile)
         f'<div class="felt-bots-grid">{bot_row_html}</div>'
         # Center rail: wide community & pot container
-        f'<div style="border:1.5px dashed {outline_col};border-radius:20px;padding:10px 18px;margin:0 auto 10px auto;width:94%;max-width:960px;background:rgba(0,0,0,0.18);">'
+        f'<div style="border:1.5px dashed {outline_col};border-radius:20px;padding:10px 18px;margin:0 auto 10px auto;width:96%;max-width:1040px;background:rgba(0,0,0,0.18);">'
         f'<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px;margin-bottom:6px;">'
         f'<div style="font-size:0.7rem;color:{street_color};letter-spacing:0.1em;font-weight:800;text-transform:uppercase;">'
         f'{hand["street"]} • BET: ${hand["current_bet"]:.2f}</div>'
@@ -977,18 +977,18 @@ def render_neon_poker_table_html(
         f'{board_slots_html}'
         f'<div style="font-size:0.72rem;color:#CBD5E1;margin-top:6px;background:rgba(5,8,15,0.62);display:inline-block;padding:2px 10px;border-radius:999px;">{last_log}</div>'
         f'</div>'
-        # Bottom rail: horizontal hero seat + outlined personal card box
+        # Bottom rail: single compact horizontal hero seat with outlined hole cards
         f'<div style="display:flex;justify-content:center;">'
-        f'<div class="{hero_pod_cls}" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px;padding:8px 18px;border-radius:16px;max-width:640px;width:100%;">'
-        f'<div style="text-align:left;min-width:150px;">'
-        f'<div style="font-size:0.66rem;color:#38BDF8;font-weight:700;letter-spacing:0.08em;">'
+        f'<div class="{hero_pod_cls}" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:6px 16px;border-radius:14px;max-width:760px;width:100%;">'
+        f'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;text-align:left;">'
+        f'<div style="font-size:0.68rem;color:#38BDF8;font-weight:700;letter-spacing:0.08em;">'
         f'<span class="pos-puck">{hero_pos}</span>YOUR SEAT</div>'
         f'<div style="font-size:0.95rem;color:#00F5D4;font-weight:800;">${hero_stack:.2f} <span style="font-size:0.76rem;color:#94A3B8;">({int(round(hero_stack/0.10))} BB)</span></div>'
         f'<div style="font-size:0.72rem;color:#FBBF24;font-weight:700;">{hero_action}</div>'
         f'{hero_badge}'
         f'</div>'
-        f'<div style="display:flex;align-items:center;gap:8px;border:1.5px dashed {outline_col};border-radius:12px;padding:4px 10px;background:rgba(0,0,0,0.2);">'
-        f'<div style="font-size:0.58rem;color:#CBD5E1;letter-spacing:0.08em;writing-mode:vertical-rl;transform:rotate(180deg);">HOLE</div>'
+        f'<div style="display:flex;align-items:center;gap:6px;border:1.5px dashed {outline_col};border-radius:10px;padding:3px 8px;background:rgba(0,0,0,0.2);">'
+        f'<span style="font-size:0.58rem;color:#CBD5E1;letter-spacing:0.08em;">HOLE</span>'
         f'{hero_cards_html}'
         f'</div>'
         f'</div></div>'
