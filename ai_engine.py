@@ -1,3 +1,4 @@
+import copy
 import itertools
 import random
 import re
@@ -44,6 +45,25 @@ def get_hero_table_rank(seats: list) -> int:
     hero_stack = float(seats[0]["stack"])
     higher = sum(1 for s in seats[1:] if float(s["stack"]) > hero_stack + 0.001)
     return 1 + higher
+
+
+def compute_spr(hand: dict, seats: list) -> float | None:
+    """Returns effective stack-to-pot ratio once flop/turn/river cards are out."""
+    if not hand or len(hand.get("board", [])) < 3:
+        return None
+    pot = float(hand.get("pot", 0.0))
+    if pot <= 0:
+        return None
+    hero_stack = float(seats[0]["stack"]) if seats else 0.0
+    opp_stacks = [
+        float(seats[p["seat_idx"]]["stack"])
+        for p in hand.get("players", [])
+        if not p["is_hero"] and not p["folded"]
+    ]
+    if not opp_stacks:
+        return None
+    eff_stack = min(hero_stack, max(opp_stacks))
+    return round(eff_stack / pot, 1)
 
 
 def build_deck() -> list:
@@ -151,6 +171,35 @@ def estimate_equity_mc(hole: list, board: list, num_opponents: int = 2, trials: 
         if beat_all:
             wins += 0.5 if tied else 1.0
     return round(wins / trials, 3)
+
+
+def compute_all_in_equities(hand: dict, trials: int = 120) -> dict[int, float]:
+    """Returns seat_idx -> win % when multiple players are all-in before showdown."""
+    active = [p for p in hand.get("players", []) if not p["folded"]]
+    if len(active) < 2:
+        return {}
+    board = hand.get("board", [])
+    known = set(board)
+    for p in active:
+        known.update(p["hole"])
+    rem_deck = [c for c in build_deck() if c not in known]
+    cards_needed = max(0, 5 - len(board))
+    if cards_needed == 0:
+        return {}
+
+    wins = {p["seat_idx"]: 0.0 for p in active}
+    rng = random.Random()
+    for _ in range(trials):
+        runout = rng.sample(rem_deck, cards_needed)
+        full_board = board + runout
+        scored = [(eval_best_hand(p["hole"] + full_board), p["seat_idx"]) for p in active]
+        best_sc = max(sc for sc, _ in scored)
+        winners = [s_idx for sc, s_idx in scored if sc == best_sc]
+        share = 1.0 / len(winners)
+        for s_idx in winners:
+            wins[s_idx] += share
+
+    return {s_idx: round(wins[s_idx] / trials * 100.0, 1) for s_idx in wins}
 
 
 def is_72_offsuit(hole: list) -> bool:
@@ -415,6 +464,8 @@ def init_ai_trainer_state(
         "won": 0,
         "cbet_opp": 0,
         "cbet_made": 0,
+        "cbet_fold_wins": 0,
+        "bluff_wins": 0,
         "saw_flop": 0,
         "wtsd": 0,
         "wsd_won": 0,
@@ -423,6 +474,8 @@ def init_ai_trainer_state(
     st.session_state.sim_hand = None
     st.session_state.sim_game_over = ""
     st.session_state.sim_session_saved = False
+    st.session_state.sim_replay_history = []
+    st.session_state.sim_replay_idx = -1
 
 
 def build_ai_cashout_payload(user: str, preset: str, scenario: str, outcome_lbl: str) -> tuple:
@@ -447,6 +500,7 @@ def build_ai_cashout_payload(user: str, preset: str, scenario: str, outcome_lbl:
 def start_new_sim_hand():
     seats = st.session_state.sim_seats
     scenario_mode = st.session_state.get("sim_scenario", "Standard 6-Max Cash")
+    pos_lock = st.session_state.get("sim_pos_lock", "Any / Rotate")
     sb_val = float(st.session_state.get("sim_sb", 0.05))
     bb_val = float(st.session_state.get("sim_bb", 0.10))
     ante_val = float(st.session_state.get("sim_ante", 0.25))
@@ -463,8 +517,13 @@ def start_new_sim_hand():
     st.session_state.sim_game_over = ""
     st.session_state.sim_hand_num += 1
 
+    pos_offsets = {"BTN": 0, "CO": 1, "HJ": 2, "UTG": 3, "BB": 4, "SB": 5}
     if scenario_mode == "🎯 7-2 Bounty Bluff Challenge":
         d_idx = 0
+    elif pos_lock in pos_offsets:
+        d_idx = pos_offsets[pos_lock]
+        if seats[d_idx]["stack"] < sb_val:
+            d_idx = (st.session_state.sim_dealer_idx + 1) % 6
     else:
         d_idx = (st.session_state.sim_dealer_idx + 1) % 6
         while seats[d_idx]["stack"] < sb_val:
@@ -520,6 +579,8 @@ def start_new_sim_hand():
         })
 
     hero_start_stack = round(seats[0]["stack"], 2)
+    sb_seat_idx = -1
+    bb_seat_idx = -1
 
     if scenario_mode == "💣 Hourly Bomb Pot Drill":
         pot_tot = 0.0
@@ -536,6 +597,7 @@ def start_new_sim_hand():
 
         board = [deck.pop(), deck.pop(), deck.pop()]
         hand = {
+            "hand_num": st.session_state.sim_hand_num,
             "deck": deck,
             "board": board,
             "street": "Flop",
@@ -547,6 +609,11 @@ def start_new_sim_hand():
             "log": [f"💣 BOMB POT #{st.session_state.sim_hand_num} ({n_surv}-way, Pot ${pot_tot:,.2f}) — Everyone anted ${ante_val:,.2f}!"],
             "finished": False,
             "result_banner": "",
+            "winning_hand_label": "",
+            "dealer_seat_idx": d_idx,
+            "sb_seat_idx": sb_seat_idx,
+            "bb_seat_idx": bb_seat_idx,
+            "all_in_equities": {},
             "hero_vpip_logged": True,
             "hero_pfr_logged": False,
             "hero_was_pfr": False,
@@ -554,6 +621,7 @@ def start_new_sim_hand():
             "hero_saw_flop_logged": True,
             "hero_start_stack": hero_start_stack,
             "hero_grades": [],
+            "hero_key_spot": "",
             "recent_movers": movers,
             "winner_seats": [],
             "winner_payout": 0.0,
@@ -567,19 +635,22 @@ def start_new_sim_hand():
 
         sb_p = players[sb_pos]
         bb_p = players[bb_pos]
-        sb_amt = round(min(sb_val, seats[sb_p["seat_idx"]]["stack"]), 2)
-        bb_amt = round(min(bb_val, seats[bb_p["seat_idx"]]["stack"]), 2)
-        seats[sb_p["seat_idx"]]["stack"] = round(seats[sb_p["seat_idx"]]["stack"] - sb_amt, 2)
-        seats[bb_p["seat_idx"]]["stack"] = round(seats[bb_p["seat_idx"]]["stack"] - bb_amt, 2)
-        if seats[sb_p["seat_idx"]]["stack"] == 0:
+        sb_seat_idx = sb_p["seat_idx"]
+        bb_seat_idx = bb_p["seat_idx"]
+        sb_amt = round(min(sb_val, seats[sb_seat_idx]["stack"]), 2)
+        bb_amt = round(min(bb_val, seats[bb_seat_idx]["stack"]), 2)
+        seats[sb_seat_idx]["stack"] = round(seats[sb_seat_idx]["stack"] - sb_amt, 2)
+        seats[bb_seat_idx]["stack"] = round(seats[bb_seat_idx]["stack"] - bb_amt, 2)
+        if seats[sb_seat_idx]["stack"] == 0:
             sb_p["all_in"] = True
-        if seats[bb_p["seat_idx"]]["stack"] == 0:
+        if seats[bb_seat_idx]["stack"] == 0:
             bb_p["all_in"] = True
 
         sb_p["bet"], sb_p["total_in"], sb_p["last_action"] = sb_amt, sb_amt, f"Post SB ${sb_amt:,.2f}"
         bb_p["bet"], bb_p["total_in"], bb_p["last_action"] = bb_amt, bb_amt, f"Post BB ${bb_amt:,.2f}"
 
         hand = {
+            "hand_num": st.session_state.sim_hand_num,
             "deck": deck,
             "board": [],
             "street": "Preflop",
@@ -591,6 +662,11 @@ def start_new_sim_hand():
             "log": [f"Hand #{st.session_state.sim_hand_num} ({n_surv}-handed) • {sb_p['name']} posts ${sb_amt:,.2f}, {bb_p['name']} posts ${bb_amt:,.2f}."],
             "finished": False,
             "result_banner": "",
+            "winning_hand_label": "",
+            "dealer_seat_idx": d_idx,
+            "sb_seat_idx": sb_seat_idx,
+            "bb_seat_idx": bb_seat_idx,
+            "all_in_equities": {},
             "hero_vpip_logged": False,
             "hero_pfr_logged": False,
             "hero_was_pfr": False,
@@ -598,7 +674,8 @@ def start_new_sim_hand():
             "hero_saw_flop_logged": False,
             "hero_start_stack": hero_start_stack,
             "hero_grades": [],
-            "recent_movers": [(sb_p["seat_idx"], sb_amt), (bb_p["seat_idx"], bb_amt)],
+            "hero_key_spot": "",
+            "recent_movers": [(sb_seat_idx, sb_amt), (bb_seat_idx, bb_amt)],
             "winner_seats": [],
             "winner_payout": 0.0,
         }
@@ -606,6 +683,57 @@ def start_new_sim_hand():
     st.session_state.sim_hand = hand
     st.session_state.sim_hero_stats["hands"] += 1
     advance_sim_until_hero_or_end()
+
+
+def _record_replay_snapshot(hand: dict, seats: list) -> None:
+    players_snap = []
+    for p in hand["players"]:
+        p_copy = dict(p)
+        p_copy["hole"] = list(p["hole"])
+        players_snap.append(p_copy)
+    snap = {
+        "hand_num": hand.get("hand_num", st.session_state.sim_hand_num),
+        "street": hand["street"],
+        "pot": hand["pot"],
+        "current_bet": hand["current_bet"],
+        "board": list(hand["board"]),
+        "players": players_snap,
+        "log": list(hand["log"]),
+        "result_banner": hand.get("result_banner", ""),
+        "winning_hand_label": hand.get("winning_hand_label", ""),
+        "dealer_seat_idx": hand.get("dealer_seat_idx", 0),
+        "sb_seat_idx": hand.get("sb_seat_idx", -1),
+        "bb_seat_idx": hand.get("bb_seat_idx", -1),
+        "winner_seats": list(hand.get("winner_seats", [])),
+        "winner_payout": float(hand.get("winner_payout", 0.0)),
+        "recent_movers": list(hand.get("recent_movers", [])),
+        "all_in_equities": dict(hand.get("all_in_equities", {})),
+        "hero_grades": list(hand.get("hero_grades", [])),
+        "hero_key_spot": hand.get("hero_key_spot", ""),
+        "stacks": [float(s["stack"]) for s in seats],
+        "finished": True,
+        "turn_pos": 0,
+    }
+    history = list(st.session_state.get("sim_replay_history", []))
+    history.append(snap)
+    st.session_state.sim_replay_history = history[-15:]
+    st.session_state.sim_replay_idx = len(st.session_state.sim_replay_history) - 1
+
+
+def _build_key_spot_note(hand: dict, hero_p: dict, hero_delta: float) -> str:
+    grades = hand.get("hero_grades", [])
+    if not grades:
+        return "Folded preflop/early without facing a major decision."
+    leak_or_warn = [g for g in grades if g.startswith(("❌", "⚠️"))]
+    focus = leak_or_warn[-1] if leak_or_warn else grades[-1]
+    pos = hero_p["pos"] if hero_p else "BTN"
+    if focus.startswith("❌"):
+        tip = f"TAG/GTO note: In {pos}, trim loose call-downs on high-pressure runouts and favor 3-bet/fold splits."
+    elif focus.startswith("⚠️"):
+        tip = f"TAG/GTO note: Double-check pot odds and backdoor equity before folding {pos} in multi-way pots."
+    else:
+        tip = f"TAG/GTO note: Solid {pos} line — keep sizing polarized on turns/rivers and protect checking ranges."
+    return f"{focus} — {tip} (Hand Net: {hero_delta:+.2f})"
 
 
 def resolve_sim_hand(hand: dict):
@@ -649,8 +777,13 @@ def resolve_sim_hand(hand: dict):
             bounty_note = f" 🎯 +${bounty_tot:,.2f} 7-2 BOUNTY!"
         if winner["is_hero"]:
             st.session_state.sim_hero_stats["won"] += 1
+            if hand.get("hero_cbet_logged"):
+                st.session_state.sim_hero_stats["cbet_fold_wins"] += 1
+            elif hand.get("hero_vpip_logged"):
+                st.session_state.sim_hero_stats["bluff_wins"] += 1
         hand["winner_seats"] = [winner["seat_idx"]]
         hand["winner_payout"] = round(win_amt + bounty_tot, 2)
+        hand["winning_hand_label"] = "Uncontested Fold"
         msg = f"🏆 {winner['name']} wins ${win_amt:,.2f} uncontested!{bounty_note}{folded_note}"
         hand["result_banner"] = msg
         hand["log"].append(msg)
@@ -664,6 +797,7 @@ def resolve_sim_hand(hand: dict):
         winners = [p for sc, p in scored if sc == best_sc]
         split_amt = round(hand["pot"] / len(winners), 2)
         hand_desc = HAND_RANK_NAMES[best_sc[0]]
+        hand["winning_hand_label"] = hand_desc
 
         bounty_note = ""
         bounty_tot = 0.0
@@ -688,6 +822,7 @@ def resolve_sim_hand(hand: dict):
         hand["result_banner"] = msg
         hand["log"].append(msg)
 
+    hero_delta = 0.0
     if hero_p:
         hero_delta = round(seats[0]["stack"] - hand["hero_start_stack"], 2)
         pos_key = hero_p["pos"]
@@ -695,6 +830,8 @@ def resolve_sim_hand(hand: dict):
             st.session_state.sim_hero_stats["pos_net"][pos_key] = round(
                 st.session_state.sim_hero_stats["pos_net"][pos_key] + hero_delta, 2
             )
+    hand["hero_key_spot"] = _build_key_spot_note(hand, hero_p, hero_delta)
+    _record_replay_snapshot(hand, seats)
 
     # Buffer hero's clone stats locally and batch-flush to Google Sheets every 5 hands
     scenario_mode = st.session_state.get("sim_scenario", "Standard 6-Max Cash")
@@ -732,6 +869,17 @@ def resolve_sim_hand(hand: dict):
         st.session_state.sim_game_over = f"🏆 TABLE CLEARED! You busted all 5 AI opponents and swept ${total_sweep:,.2f} in {st.session_state.sim_hand_num} hands!"
 
 
+def run_it_out_to_showdown() -> None:
+    """Fast-forwards remaining streets after hero folds or all-ins."""
+    hand = st.session_state.sim_hand
+    if not hand or hand["finished"]:
+        return
+    active = [p for p in hand["players"] if not p["folded"]]
+    if len(active) >= 2 and len(hand["board"]) < 5:
+        hand["all_in_equities"] = compute_all_in_equities(hand, trials=100)
+    resolve_sim_hand(hand)
+
+
 def advance_street(hand: dict):
     for p in hand["players"]:
         p["bet"] = 0.0
@@ -760,6 +908,11 @@ def advance_street(hand: dict):
     elif hand["street"] == "River":
         resolve_sim_hand(hand)
         return
+
+    active_non_folded = [p for p in hand["players"] if not p["folded"]]
+    all_in_count = sum(1 for p in active_non_folded if p["all_in"])
+    if len(active_non_folded) >= 2 and all_in_count >= len(active_non_folded) - 1 and len(hand["board"]) < 5:
+        hand["all_in_equities"] = compute_all_in_equities(hand, trials=100)
 
     n_p = len(hand["players"])
     hand["turn_pos"] = 1 % n_p
