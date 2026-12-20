@@ -11,7 +11,6 @@ except ImportError:
 from league_data import ROSTER, STARTING_BANKROLL
 
 CARD_THEMES = {
-    # --- Originals (4) ---
     "Neon Royale": {
         "back": "#10152B",
         "back_primary": "#00F5D4",
@@ -56,7 +55,6 @@ CARD_THEMES = {
         "accent": "#6D28D9",
         "suits": {"s": "#172033", "h": "#DB2777", "d": "#7C3AED", "c": "#0891B2"},
     },
-    # --- Dark / Shadow / Mystery / Light ---
     "Obsidian Shadow": {
         "back": "#090B10",
         "back_primary": "#334155",
@@ -90,7 +88,6 @@ CARD_THEMES = {
         "accent": "#1E293B",
         "suits": {"s": "#0F172A", "h": "#C81E1E", "d": "#C81E1E", "c": "#0F172A"},
     },
-    # --- Classic, Matte & Muted (18 more = 25 total) ---
     "Crimson Bicycle": {
         "back": "#450A0A",
         "back_primary": "#FCA5A5",
@@ -292,109 +289,31 @@ CARD_THEMES = {
 }
 
 FELT_THEMES = {
-    # --- Originals (4) ---
-    "Emerald Room": {
-        "center": "#065F46", "mid": "#064E3B", "edge": "#022C22",
-        "rim": "#1E293B", "glow": "#00F5D4",
-    },
-    "Blue Lounge": {
-        "center": "#1D4ED8", "mid": "#1E3A8A", "edge": "#172554",
-        "rim": "#172033", "glow": "#60A5FA",
-    },
-    "Crimson Club": {
-        "center": "#991B1B", "mid": "#7F1D1D", "edge": "#450A0A",
-        "rim": "#29202A", "glow": "#FB7185",
-    },
-    "Violet Night": {
-        "center": "#6D28D9", "mid": "#4C1D95", "edge": "#2E1065",
-        "rim": "#241B37", "glow": "#C084FC",
-    },
-    # --- Black / Shadow / Obsidian / Mystery / White ---
-    "Obsidian Shadow": {
-        "center": "#252B36", "mid": "#151921", "edge": "#090B0F",
-        "rim": "#334155", "glow": "#64748B",
-    },
-    "Pure Black": {
-        "center": "#1F1F23", "mid": "#111114", "edge": "#050507",
-        "rim": "#27272A", "glow": "#52525B",
-    },
-    "Shadow Slate": {
-        "center": "#333A46", "mid": "#20252E", "edge": "#101318",
-        "rim": "#1E293B", "glow": "#94A3B8",
-    },
-    "Mystery Veil": {
-        "center": "#3B1D5E", "mid": "#22103A", "edge": "#0D0618",
-        "rim": "#2E1065", "glow": "#A78BFA",
-    },
-    "Phantom Plum": {
-        "center": "#3A223B", "mid": "#241426", "edge": "#110912",
-        "rim": "#2D1E2E", "glow": "#C084FC",
-    },
-    "Pure Ivory White": {
-        "center": "#FFFFFF", "mid": "#EAECEF", "edge": "#CBD2D9",
-        "rim": "#475569", "glow": "#94A3B8",
-    },
-    "Alabaster Cream": {
-        "center": "#FAF6EE", "mid": "#EAE1D0", "edge": "#CFC2AC",
-        "rim": "#5C4738", "glow": "#B8A382",
-    },
-    # --- Classic, Muted & Non-Neon (14 more = 25 total) ---
-    "Classic Casino Green": {
-        "center": "#2D6A4F", "mid": "#1B4332", "edge": "#0F291E",
-        "rim": "#3B281B", "glow": "#52796F",
-    },
-    "Muted Sage Green": {
-        "center": "#52695A", "mid": "#3B4D42", "edge": "#25312A",
-        "rim": "#2C241E", "glow": "#84A98C",
-    },
-    "Forest Baize": {
-        "center": "#2D5A43", "mid": "#1B3B2B", "edge": "#0B1D14",
-        "rim": "#292524", "glow": "#4F775E",
-    },
-    "Teal Lagoon": {
-        "center": "#135D66", "mid": "#0D4249", "edge": "#07262B",
-        "rim": "#1E293B", "glow": "#38A3A5",
-    },
-    "Dusty Steel Blue": {
-        "center": "#3B526B", "mid": "#27384A", "edge": "#16212C",
-        "rim": "#1E293B", "glow": "#6E859E",
-    },
-    "Midnight Navy": {
-        "center": "#1B2E4B", "mid": "#122036", "edge": "#091220",
-        "rim": "#2C3E50", "glow": "#4B6B94",
-    },
-    "Burgundy Lounge": {
-        "center": "#6E2334", "mid": "#4A1622", "edge": "#280B12",
-        "rim": "#2D1E17", "glow": "#9E4F5E",
-    },
-    "Oxblood Velvet": {
-        "center": "#5C1E22", "mid": "#3D1316", "edge": "#21090B",
-        "rim": "#2C1E18", "glow": "#8A4A4F",
-    },
-    "Charcoal Wool": {
-        "center": "#4A4E54", "mid": "#32363B", "edge": "#1E2024",
-        "rim": "#18181B", "glow": "#71717A",
-    },
-    "Warm Taupe": {
-        "center": "#7A6F63", "mid": "#595047", "edge": "#38322C",
-        "rim": "#2C241E", "glow": "#A89B8C",
-    },
-    "Espresso Roast": {
-        "center": "#4E3629", "mid": "#36241B", "edge": "#1F140E",
-        "rim": "#271B14", "glow": "#8C6D58",
-    },
-    "Mahogany Parlor": {
-        "center": "#5A3229", "mid": "#3E211B", "edge": "#24120F",
-        "rim": "#291D1A", "glow": "#946254",
-    },
-    "Desert Sand": {
-        "center": "#A38E72", "mid": "#7D6B53", "edge": "#524535",
-        "rim": "#3B2F23", "glow": "#C4B094",
-    },
-    "Antique Brass": {
-        "center": "#7D632B", "mid": "#57441C", "edge": "#33270E",
-        "rim": "#292218", "glow": "#B59751",
-    },
+    "Emerald Room": {"center": "#065F46", "mid": "#064E3B", "edge": "#022C22", "rim": "#1E293B", "glow": "#00F5D4"},
+    "Blue Lounge": {"center": "#1D4ED8", "mid": "#1E3A8A", "edge": "#172554", "rim": "#172033", "glow": "#60A5FA"},
+    "Crimson Club": {"center": "#991B1B", "mid": "#7F1D1D", "edge": "#450A0A", "rim": "#29202A", "glow": "#FB7185"},
+    "Violet Night": {"center": "#6D28D9", "mid": "#4C1D95", "edge": "#2E1065", "rim": "#241B37", "glow": "#C084FC"},
+    "Obsidian Shadow": {"center": "#252B36", "mid": "#151921", "edge": "#090B0F", "rim": "#334155", "glow": "#64748B"},
+    "Pure Black": {"center": "#1F1F23", "mid": "#111114", "edge": "#050507", "rim": "#27272A", "glow": "#52525B"},
+    "Shadow Slate": {"center": "#333A46", "mid": "#20252E", "edge": "#101318", "rim": "#1E293B", "glow": "#94A3B8"},
+    "Mystery Veil": {"center": "#3B1D5E", "mid": "#22103A", "edge": "#0D0618", "rim": "#2E1065", "glow": "#A78BFA"},
+    "Phantom Plum": {"center": "#3A223B", "mid": "#241426", "edge": "#110912", "rim": "#2D1E2E", "glow": "#C084FC"},
+    "Pure Ivory White": {"center": "#FFFFFF", "mid": "#EAECEF", "edge": "#CBD2D9", "rim": "#475569", "glow": "#94A3B8"},
+    "Alabaster Cream": {"center": "#FAF6EE", "mid": "#EAE1D0", "edge": "#CFC2AC", "rim": "#5C4738", "glow": "#B8A382"},
+    "Classic Casino Green": {"center": "#2D6A4F", "mid": "#1B4332", "edge": "#0F291E", "rim": "#3B281B", "glow": "#52796F"},
+    "Muted Sage Green": {"center": "#52695A", "mid": "#3B4D42", "edge": "#25312A", "rim": "#2C241E", "glow": "#84A98C"},
+    "Forest Baize": {"center": "#2D5A43", "mid": "#1B3B2B", "edge": "#0B1D14", "rim": "#292524", "glow": "#4F775E"},
+    "Teal Lagoon": {"center": "#135D66", "mid": "#0D4249", "edge": "#07262B", "rim": "#1E293B", "glow": "#38A3A5"},
+    "Dusty Steel Blue": {"center": "#3B526B", "mid": "#27384A", "edge": "#16212C", "rim": "#1E293B", "glow": "#6E859E"},
+    "Midnight Navy": {"center": "#1B2E4B", "mid": "#122036", "edge": "#091220", "rim": "#2C3E50", "glow": "#4B6B94"},
+    "Burgundy Lounge": {"center": "#6E2334", "mid": "#4A1622", "edge": "#280B12", "rim": "#2D1E17", "glow": "#9E4F5E"},
+    "Oxblood Velvet": {"center": "#5C1E22", "mid": "#3D1316", "edge": "#21090B", "rim": "#2C1E18", "glow": "#8A4A4F"},
+    "Charcoal Wool": {"center": "#4A4E54", "mid": "#32363B", "edge": "#1E2024", "rim": "#18181B", "glow": "#71717A"},
+    "Warm Taupe": {"center": "#7A6F63", "mid": "#595047", "edge": "#38322C", "rim": "#2C241E", "glow": "#A89B8C"},
+    "Espresso Roast": {"center": "#4E3629", "mid": "#36241B", "edge": "#1F140E", "rim": "#271B14", "glow": "#8C6D58"},
+    "Mahogany Parlor": {"center": "#5A3229", "mid": "#3E211B", "edge": "#24120F", "rim": "#291D1A", "glow": "#946254"},
+    "Desert Sand": {"center": "#A38E72", "mid": "#7D6B53", "edge": "#524535", "rim": "#3B2F23", "glow": "#C4B094"},
+    "Antique Brass": {"center": "#7D632B", "mid": "#57441C", "edge": "#33270E", "rim": "#292218", "glow": "#B59751"},
 }
 
 PWA_AND_NEON_CSS = """
@@ -407,117 +326,26 @@ PWA_AND_NEON_CSS = """
         background: radial-gradient(circle at top right, #0F172A 0%, #070B14 55%, #05080F 100%);
         color: #E2E8F0;
     }
-    h1, h2, h3 {
-        letter-spacing: 0.03em;
-    }
+    h1, h2, h3 { letter-spacing: 0.03em; }
     .neon-title {
-        font-size: 1.85rem;
-        font-weight: 800;
+        font-size: 1.85rem; font-weight: 800;
         background: linear-gradient(90deg, #00F5D4 0%, #38BDF8 50%, #F472B6 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        margin-bottom: 0.15rem;
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 0.15rem;
     }
-    .neon-sub {
-        color: #94A3B8;
-        font-size: 0.88rem;
-        margin-bottom: 0.9rem;
+    .neon-sub { color: #94A3B8; font-size: 0.88rem; margin-bottom: 0.9rem; }
+    .hud-card, .hud-card-pink, .hud-card-purple {
+        position: relative; overflow: hidden; background: rgba(17, 24, 39, 0.88);
+        border-radius: 12px; padding: 13px 15px; margin-bottom: 10px;
     }
-    .hud-card {
-        position: relative;
-        overflow: hidden;
-        background: rgba(17, 24, 39, 0.88);
-        border: 1px solid rgba(0, 245, 212, 0.30);
-        border-radius: 12px;
-        padding: 13px 15px;
-        box-shadow: 0 0 18px rgba(0, 245, 212, 0.08);
-        margin-bottom: 10px;
-    }
-    .hud-card::after {
-        content: "♠";
-        position: absolute;
-        right: 12px;
-        bottom: -8px;
-        font-size: 2.6rem;
-        color: rgba(0, 245, 212, 0.07);
-        pointer-events: none;
-    }
-    .hud-card-pink {
-        position: relative;
-        overflow: hidden;
-        background: rgba(17, 24, 39, 0.88);
-        border: 1px solid rgba(244, 114, 182, 0.36);
-        border-radius: 12px;
-        padding: 13px 15px;
-        box-shadow: 0 0 18px rgba(244, 114, 182, 0.08);
-        margin-bottom: 10px;
-    }
-    .hud-card-pink::after {
-        content: "♥";
-        position: absolute;
-        right: 12px;
-        bottom: -8px;
-        font-size: 2.6rem;
-        color: rgba(244, 114, 182, 0.08);
-        pointer-events: none;
-    }
-    .hud-card-purple {
-        position: relative;
-        overflow: hidden;
-        background: rgba(24, 20, 48, 0.90);
-        border: 1px solid rgba(192, 132, 252, 0.38);
-        border-radius: 12px;
-        padding: 13px 15px;
-        box-shadow: 0 0 18px rgba(192, 132, 252, 0.10);
-        margin-bottom: 10px;
-    }
-    .hud-card-purple::after {
-        content: "♦";
-        position: absolute;
-        right: 12px;
-        bottom: -8px;
-        font-size: 2.6rem;
-        color: rgba(192, 132, 252, 0.08);
-        pointer-events: none;
-    }
-    .hud-label {
-        font-size: 0.71rem;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: #94A3B8;
-        margin-bottom: 4px;
-    }
-    .hud-val {
-        font-size: 1.38rem;
-        font-weight: 700;
-        color: #00F5D4;
-    }
-    .hud-val-pink {
-        font-size: 1.38rem;
-        font-weight: 700;
-        color: #F472B6;
-    }
-    .hud-val-white {
-        font-size: 1.38rem;
-        font-weight: 700;
-        color: #F8FAFC;
-    }
-    .chip-box {
-        background: rgba(15, 23, 42, 0.92);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        border-radius: 12px;
-        padding: 12px;
-        text-align: center;
-    }
-    .seat-card {
-        background: rgba(15, 23, 42, 0.92);
-        border: 1px solid rgba(0, 245, 212, 0.35);
-        border-radius: 10px;
-        padding: 10px 12px;
-        text-align: center;
-        margin-bottom: 8px;
-    }
-    /* Neon Poker Felt Table & Directional Chip Animations */
+    .hud-card { border: 1px solid rgba(0, 245, 212, 0.30); box-shadow: 0 0 18px rgba(0, 245, 212, 0.08); }
+    .hud-card-pink { border: 1px solid rgba(244, 114, 182, 0.36); box-shadow: 0 0 18px rgba(244, 114, 182, 0.08); }
+    .hud-card-purple { border: 1px solid rgba(192, 132, 252, 0.38); box-shadow: 0 0 18px rgba(192, 132, 252, 0.10); }
+    .hud-label { font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.08em; color: #94A3B8; margin-bottom: 4px; }
+    .hud-val { font-size: 1.38rem; font-weight: 700; color: #00F5D4; }
+    .hud-val-pink { font-size: 1.38rem; font-weight: 700; color: #F472B6; }
+    .hud-val-white { font-size: 1.38rem; font-weight: 700; color: #F8FAFC; }
+    .chip-box { background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 12px; padding: 12px; text-align: center; }
+    .seat-card { background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(0, 245, 212, 0.35); border-radius: 10px; padding: 10px 12px; text-align: center; margin-bottom: 8px; }
     @keyframes potPulse {
         0% { box-shadow: 0 0 12px rgba(0, 245, 212, 0.35); transform: scale(1); }
         50% { box-shadow: 0 0 26px rgba(244, 114, 182, 0.65); transform: scale(1.03); }
@@ -533,206 +361,31 @@ PWA_AND_NEON_CSS = """
         50% { box-shadow: 0 0 28px rgba(251, 191, 36, 0.95); transform: translateY(-3px); }
         100% { box-shadow: 0 0 16px rgba(251, 191, 36, 0.7); transform: translateY(0px); }
     }
-    .poker-room-wrap {
-        background: linear-gradient(180deg, rgba(11, 17, 32, 0.96) 0%, rgba(7, 11, 20, 0.98) 100%);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        border-radius: 20px;
-        padding: 16px;
-        margin-bottom: 14px;
-    }
-    .felt-oval {
-        background: radial-gradient(ellipse at center, #065F46 0%, #064E3B 52%, #022C22 100%);
-        border: 5px solid #1E293B;
-        outline: 2px solid #00F5D4;
-        border-radius: 42px;
-        padding: 18px 14px;
-        box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.65), 0 0 28px rgba(0, 245, 212, 0.18);
-        text-align: center;
-        margin: 10px 0;
-    }
-    .felt-bots-grid {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 6px;
-        margin-bottom: 10px;
-    }
-    @media (max-width: 820px) {
-        .felt-bots-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-    }
-    .pot-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        background: rgba(5, 8, 15, 0.86);
-        border: 1.5px solid #00F5D4;
-        border-radius: 999px;
-        padding: 7px 18px;
-        margin: 6px 0 12px 0;
-        animation: potPulse 2.4s infinite ease-in-out;
-    }
-    .seat-pod {
-        background: rgba(15, 23, 42, 0.94);
-        border: 1.5px solid rgba(56, 189, 248, 0.35);
-        border-radius: 12px;
-        padding: 9px 10px;
-        text-align: center;
-    }
-    .seat-pod-active {
-        background: rgba(15, 23, 42, 0.98);
-        border: 2px solid #00F5D4;
-        box-shadow: 0 0 18px rgba(0, 245, 212, 0.45);
-        border-radius: 12px;
-        padding: 9px 10px;
-        text-align: center;
-    }
-    .seat-pod-winner {
-        background: linear-gradient(180deg, rgba(30, 27, 75, 0.96), rgba(15, 23, 42, 0.98));
-        border: 2px solid #FBBF24;
-        border-radius: 12px;
-        padding: 9px 10px;
-        text-align: center;
-        animation: winnerScoop 1.4s ease-out forwards;
-    }
-    .seat-pod-folded {
-        background: rgba(15, 23, 42, 0.45);
-        border: 1px solid rgba(100, 116, 139, 0.22);
-        border-radius: 12px;
-        padding: 9px 10px;
-        text-align: center;
-        opacity: 0.55;
-    }
-    .pos-puck {
-        display: inline-block;
-        background: #00F5D4;
-        color: #05080F;
-        font-size: 0.68rem;
-        font-weight: 900;
-        padding: 1px 6px;
-        border-radius: 999px;
-        margin-right: 4px;
-    }
-    .bet-chip-tag {
-        display: inline-block;
-        background: rgba(244, 114, 182, 0.16);
-        border: 1px solid rgba(244, 114, 182, 0.45);
-        color: #F472B6;
-        font-size: 0.72rem;
-        font-weight: 700;
-        border-radius: 999px;
-        padding: 1px 8px;
-        margin-top: 4px;
-    }
-    .chip-flight-tag {
-        display: inline-block;
-        background: rgba(0, 245, 212, 0.18);
-        border: 1px solid #00F5D4;
-        color: #00F5D4;
-        font-size: 0.71rem;
-        font-weight: 800;
-        border-radius: 999px;
-        padding: 2px 8px;
-        margin-top: 4px;
-        animation: chipSlideToPot 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-    .winner-chip-tag {
-        display: inline-block;
-        background: rgba(251, 191, 36, 0.22);
-        border: 1px solid #FBBF24;
-        color: #FBBF24;
-        font-size: 0.74rem;
-        font-weight: 900;
-        border-radius: 999px;
-        padding: 2px 9px;
-        margin-top: 4px;
-        animation: winnerScoop 0.8s ease-out forwards;
-    }
-    .coach-card {
-        background: rgba(15, 23, 42, 0.92);
-        border-left: 4px solid #C084FC;
-        border-radius: 10px;
-        padding: 12px 15px;
-        margin-bottom: 10px;
-        line-height: 1.48;
-    }
-    .grade-card {
-        background: rgba(17, 24, 39, 0.95);
-        border: 1px solid rgba(56, 189, 248, 0.42);
-        border-radius: 12px;
-        padding: 12px 16px;
-        margin-bottom: 10px;
-    }
-    .rsvp-pill {
-        background: rgba(15, 23, 42, 0.9);
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        border-radius: 10px;
-        padding: 8px 10px;
-        text-align: center;
-        font-size: 0.85rem;
-    }
-    .menu-banner {
-        background: rgba(15, 23, 42, 0.92);
-        border-left: 4px solid #38BDF8;
-        border-radius: 8px;
-        padding: 10px 14px;
-        margin: 8px 0;
-        font-size: 0.9rem;
-    }
-    .hof-card {
-        background: linear-gradient(135deg, rgba(17, 24, 39, 0.94), rgba(30, 27, 75, 0.88));
-        border: 1px solid rgba(251, 191, 36, 0.45);
-        border-radius: 12px;
-        padding: 14px 16px;
-        margin-bottom: 10px;
-        box-shadow: 0 0 18px rgba(251, 191, 36, 0.10);
-    }
-    .chat-msg {
-        background: rgba(17, 24, 39, 0.9);
-        border-left: 3px solid #00F5D4;
-        border-radius: 8px;
-        padding: 10px 14px;
-        margin-bottom: 8px;
-    }
-    .chat-bounty {
-        background: rgba(30, 27, 75, 0.92);
-        border-left: 4px solid #F472B6;
-        border-radius: 8px;
-        padding: 10px 14px;
-        margin-bottom: 8px;
-    }
-    .chat-meta {
-        font-size: 0.78rem;
-        color: #38BDF8;
-        font-weight: 600;
-        margin-bottom: 3px;
-    }
-    .install-tip {
-        background: rgba(15, 23, 42, 0.9);
-        border: 1px dashed rgba(56, 189, 248, 0.45);
-        border-radius: 10px;
-        padding: 10px 14px;
-        font-size: 0.82rem;
-        color: #CBD5E1;
-        margin-top: 12px;
-        text-align: center;
-    }
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 6px;
-        flex-wrap: wrap;
-    }
-    .stTabs [data-baseweb="tab"] {
-        background-color: #111827;
-        border-radius: 8px 8px 0 0;
-        border: 1px solid rgba(148, 163, 184, 0.2);
-        padding: 8px 12px;
-        color: #CBD5E1;
-    }
-    .stTabs [aria-selected="true"] {
-        border-color: #00F5D4 !important;
-        color: #00F5D4 !important;
-        box-shadow: 0 -2px 12px rgba(0, 245, 212, 0.2);
-    }
+    .poker-room-wrap { background: linear-gradient(180deg, rgba(11, 17, 32, 0.96) 0%, rgba(7, 11, 20, 0.98) 100%); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 20px; padding: 16px; margin-bottom: 14px; }
+    .felt-oval { background: radial-gradient(ellipse at center, #065F46 0%, #064E3B 52%, #022C22 100%); border: 5px solid #1E293B; outline: 2px solid #00F5D4; border-radius: 42px; padding: 18px 14px; box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.65), 0 0 28px rgba(0, 245, 212, 0.18); text-align: center; margin: 10px 0; }
+    .felt-bots-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+    @media (max-width: 820px) { .felt-bots-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .pot-pill { display: inline-flex; align-items: center; gap: 10px; background: rgba(5, 8, 15, 0.86); border: 1.5px solid #00F5D4; border-radius: 999px; padding: 7px 18px; margin: 6px 0 12px 0; animation: potPulse 2.4s infinite ease-in-out; }
+    .spr-pill { display: inline-flex; align-items: center; background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(251, 191, 36, 0.65); color: #FDE68A; border-radius: 999px; padding: 4px 11px; font-size: 0.7rem; font-weight: 800; }
+    .seat-pod { background: rgba(15, 23, 42, 0.94); border: 1.5px solid rgba(56, 189, 248, 0.35); border-radius: 12px; padding: 9px 10px; text-align: center; }
+    .seat-pod-active { background: rgba(15, 23, 42, 0.98); border: 2px solid #00F5D4; box-shadow: 0 0 18px rgba(0, 245, 212, 0.45); border-radius: 12px; padding: 9px 10px; text-align: center; }
+    .seat-pod-winner { background: linear-gradient(180deg, rgba(30, 27, 75, 0.96), rgba(15, 23, 42, 0.98)); border: 2px solid #FBBF24; border-radius: 12px; padding: 9px 10px; text-align: center; animation: winnerScoop 1.4s ease-out forwards; }
+    .seat-pod-folded { background: rgba(15, 23, 42, 0.45); border: 1px solid rgba(100, 116, 139, 0.22); border-radius: 12px; padding: 9px 10px; text-align: center; opacity: 0.55; }
+    .pos-puck { display: inline-block; background: #00F5D4; color: #05080F; font-size: 0.68rem; font-weight: 900; padding: 1px 6px; border-radius: 999px; margin-right: 4px; }
+    .dealer-puck { display: inline-block; background: #FBBF24; color: #05080F; font-size: 0.64rem; font-weight: 900; padding: 1px 5px; border-radius: 999px; border: 1px solid #FEF3C7; }
+    .blind-tag { display: inline-block; background: rgba(56, 189, 248, 0.2); border: 1px solid rgba(56, 189, 248, 0.55); color: #BAE6FD; font-size: 0.6rem; font-weight: 800; border-radius: 999px; padding: 0 5px; }
+    .act-badge-raise { color: #F472B6; }
+    .act-badge-call { color: #34D399; }
+    .act-badge-fold { color: #94A3B8; }
+    .act-badge-check { color: #FBBF24; }
+    .bet-chip-tag { display: inline-block; background: rgba(244, 114, 182, 0.16); border: 1px solid rgba(244, 114, 182, 0.45); color: #F472B6; font-size: 0.72rem; font-weight: 700; border-radius: 999px; padding: 1px 8px; margin-top: 4px; }
+    .chip-flight-tag { display: inline-block; background: rgba(0, 245, 212, 0.18); border: 1px solid #00F5D4; color: #00F5D4; font-size: 0.71rem; font-weight: 800; border-radius: 999px; padding: 2px 8px; margin-top: 4px; animation: chipSlideToPot 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .winner-chip-tag { display: inline-block; background: rgba(251, 191, 36, 0.22); border: 1px solid #FBBF24; color: #FBBF24; font-size: 0.74rem; font-weight: 900; border-radius: 999px; padding: 2px 9px; margin-top: 4px; animation: winnerScoop 0.8s ease-out forwards; }
+    .coach-card { background: rgba(15, 23, 42, 0.92); border-left: 4px solid #C084FC; border-radius: 10px; padding: 12px 15px; margin-bottom: 10px; line-height: 1.48; }
+    .grade-card { background: rgba(17, 24, 39, 0.95); border: 1px solid rgba(56, 189, 248, 0.42); border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; }
+    .stTabs [data-baseweb="tab-list"] { gap: 6px; flex-wrap: wrap; }
+    .stTabs [data-baseweb="tab"] { background-color: #111827; border-radius: 8px 8px 0 0; border: 1px solid rgba(148, 163, 184, 0.2); padding: 8px 12px; color: #CBD5E1; }
+    .stTabs [aria-selected="true"] { border-color: #00F5D4 !important; color: #00F5D4 !important; box-shadow: 0 -2px 12px rgba(0, 245, 212, 0.2); }
 </style>
 """
 
@@ -774,16 +427,19 @@ def render_playing_cards_html(
     hidden: bool = False,
     empty_slots: int = 0,
     deck_theme: str = "Neon Royale",
+    compact: bool = False,
 ) -> str:
     theme = CARD_THEMES.get(deck_theme, CARD_THEMES["Neon Royale"])
     suit_symbols = {"s": "♠", "h": "♥", "d": "♦", "c": "♣"}
     rank_labels = {14: "A", 13: "K", 12: "Q", 11: "J", 10: "10"}
+    back_w, back_h = (40, 56) if compact else (48, 68)
+    face_w, face_h = (44, 62) if compact else (54, 76)
 
     svgs = []
     for c in cards:
         if hidden:
             svgs.append(
-                '<svg width="48" height="68" viewBox="0 0 60 84" style="margin:0 2px;">'
+                f'<svg width="{back_w}" height="{back_h}" viewBox="0 0 60 84" style="margin:0 2px;">'
                 f'<rect x="2" y="2" width="56" height="80" rx="7" fill="{theme["back"]}" stroke="{theme["back_primary"]}" stroke-width="2"/>'
                 '<defs><pattern id="backPattern" width="20" height="20" patternUnits="userSpaceOnUse">'
                 f'{theme["pattern"].format(primary=theme["back_primary"], secondary=theme["back_secondary"])}'
@@ -819,7 +475,7 @@ def render_playing_cards_html(
                 f'font-size="26" font-family="sans-serif">{s_sym}</text>'
             )
             svgs.append(
-                f'<svg width="54" height="76" viewBox="0 0 60 84" style="margin:0 3px;">'
+                f'<svg width="{face_w}" height="{face_h}" viewBox="0 0 60 84" style="margin:0 2px;">'
                 f'<rect x="2" y="2" width="56" height="80" rx="7" fill="{theme["face"]}" stroke="{theme["border"]}" stroke-width="2"/>'
                 f'<text x="10" y="21" fill="{s_col}" font-size="14" font-weight="bold" font-family="sans-serif">{r_txt}</text>'
                 f'<text x="10" y="35" fill="{s_col}" font-size="13" font-family="sans-serif">{s_sym}</text>'
@@ -829,14 +485,25 @@ def render_playing_cards_html(
 
     for _ in range(max(0, empty_slots - len(cards))):
         svgs.append(
-            '<svg width="54" height="76" viewBox="0 0 60 84" style="margin:0 3px;">'
+            f'<svg width="{face_w}" height="{face_h}" viewBox="0 0 60 84" style="margin:0 2px;">'
             f'<rect x="2" y="2" width="56" height="80" rx="7" fill="rgba(2,44,34,0.55)" stroke="{theme["back_primary"]}" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="5 4"/>'
             '</svg>'
         )
 
     if not svgs:
-        return '<div style="color:#A7F3D0;font-size:0.85rem;padding:10px;">Preflop — Waiting for Flop</div>'
+        return '<div style="color:#A7F3D0;font-size:0.82rem;padding:8px;">Preflop — Waiting for Flop</div>'
     return f'<div style="display:flex;justify-content:center;align-items:center;flex-wrap:wrap;">{"".join(svgs)}</div>'
+
+
+def _action_badge_class(last_action: str) -> str:
+    act = (last_action or "").lower()
+    if "raise" in act or "bet" in act or "all-in" in act:
+        return "act-badge-raise"
+    if "call" in act:
+        return "act-badge-call"
+    if "fold" in act:
+        return "act-badge-fold"
+    return "act-badge-check"
 
 
 def render_neon_poker_table_html(
@@ -844,19 +511,23 @@ def render_neon_poker_table_html(
     seats: list,
     deck_theme: str = "Neon Royale",
     felt_theme: str = "Emerald Room",
+    show_hero_rail: bool = True,
+    compact: bool = False,
+    spr_val: float | None = None,
 ) -> str:
-    """Renders a compact, wide 6-max oval felt table: 5 bots in one top row, wide community rail, slim hero seat."""
+    """Renders a compact, wide 6-max oval felt table with dealer/blind markers, SPR, color-coded actions, and all-in equity."""
     felt_style = FELT_THEMES.get(felt_theme, FELT_THEMES["Emerald Room"])
     is_light_felt = felt_theme in ("Pure Ivory White", "Alabaster Cream")
     street_color = "#1E293B" if is_light_felt else "#A7F3D0"
     outline_col = "rgba(15,23,42,0.28)" if is_light_felt else "rgba(255,255,255,0.22)"
+    felt_pad = "9px 12px" if compact else "12px 16px"
     felt_css = (
         f'background:radial-gradient(ellipse at center, {felt_style["center"]} 0%, '
         f'{felt_style["mid"]} 52%, {felt_style["edge"]} 100%);'
         f'border:7px solid {felt_style["rim"]};'
         f'outline:2px solid {felt_style["glow"]};'
         f'border-radius:76px;'
-        f'padding:12px 16px;'
+        f'padding:{felt_pad};'
         f'box-shadow:inset 0 0 48px rgba(0,0,0,0.68), 0 0 26px {felt_style["glow"]}33;'
     )
 
@@ -873,16 +544,31 @@ def render_neon_poker_table_html(
 
     winner_seats = set(hand.get("winner_seats", []))
     winner_payout = float(hand.get("winner_payout", hand["pot"]))
+    dealer_seat = hand.get("dealer_seat_idx", -1)
+    sb_seat = hand.get("sb_seat_idx", -1)
+    bb_seat = hand.get("bb_seat_idx", -1)
+    all_in_eq = hand.get("all_in_equities", {})
+    win_label = hand.get("winning_hand_label", "")
+
+    def _puck_markers(seat_idx: int) -> str:
+        tags = []
+        if seat_idx == dealer_seat:
+            tags.append('<span class="dealer-puck">D</span>')
+        if seat_idx == sb_seat:
+            tags.append('<span class="blind-tag">SB</span>')
+        if seat_idx == bb_seat:
+            tags.append('<span class="blind-tag">BB</span>')
+        return " ".join(tags)
 
     def _bot_pod(seat_idx: int) -> str:
         seat_obj = seats[seat_idx]
         bp = in_hand_map.get(seat_idx)
         if not bp and seat_obj["stack"] < 0.05:
             return (
-                f'<div class="seat-pod-folded" style="padding:6px 8px;min-width:0;">'
+                f'<div class="seat-pod-folded" style="padding:5px 7px;min-width:0;">'
                 f'<div style="font-size:0.62rem;color:#F472B6;font-weight:700;">ELIMINATED</div>'
-                f'<div style="font-size:0.82rem;font-weight:800;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{seat_obj["name"]}</div>'
-                f'<div style="font-size:0.74rem;color:#F472B6;">$0.00</div></div>'
+                f'<div style="font-size:0.8rem;font-weight:800;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{seat_obj["name"]}</div>'
+                f'<div style="font-size:0.72rem;color:#F472B6;">$0.00</div></div>'
             )
         if not bp:
             return ""
@@ -899,111 +585,140 @@ def render_neon_poker_table_html(
 
         show_cards = hand["finished"] and not bp["folded"]
         cards_mini = render_playing_cards_html(
-            bp["hole"], hidden=not show_cards, deck_theme=deck_theme
+            bp["hole"], hidden=not show_cards, deck_theme=deck_theme, compact=compact
         )
 
+        eq_tag = ""
+        if seat_idx in all_in_eq and not bp["folded"]:
+            eq_tag = f'<div style="font-size:0.64rem;color:#FBBF24;font-weight:800;">EQ {all_in_eq[seat_idx]:.1f}%</div>'
+
         if is_winner:
-            motion_tag = f'<div class="winner-chip-tag" style="margin-top:3px;font-size:0.66rem;">🏆 +${winner_payout:.2f}</div>'
+            lbl_txt = f" ({win_label})" if win_label and win_label != "Uncontested Fold" else ""
+            motion_tag = f'<div class="winner-chip-tag" style="margin-top:3px;font-size:0.64rem;">🏆 +${winner_payout:.2f}{lbl_txt}</div>'
         elif not hand["finished"] and mover_totals.get(seat_idx, 0.0) > 0:
-            motion_tag = f'<div class="chip-flight-tag" style="margin-top:3px;font-size:0.65rem;">🪙 +${mover_totals[seat_idx]:.2f}</div>'
+            motion_tag = f'<div class="chip-flight-tag" style="margin-top:3px;font-size:0.64rem;">🪙 +${mover_totals[seat_idx]:.2f}</div>'
         elif bp["bet"] > 0:
-            motion_tag = f'<div class="bet-chip-tag" style="margin-top:3px;font-size:0.66rem;">Bet ${bp["bet"]:.2f}</div>'
+            motion_tag = f'<div class="bet-chip-tag" style="margin-top:3px;font-size:0.64rem;">Bet ${bp["bet"]:.2f}</div>'
         else:
             motion_tag = ""
 
+        act_cls = _action_badge_class(bp["last_action"])
         return (
-            f'<div class="{pod_cls}" style="padding:6px 8px;min-width:0;">'
-            f'<div style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:0.62rem;color:#38BDF8;font-weight:700;">'
-            f'<span class="pos-puck" style="margin:0;">{bp["pos"]}</span>'
+            f'<div class="{pod_cls}" style="padding:5px 7px;min-width:0;">'
+            f'<div style="display:flex;align-items:center;justify-content:center;gap:3px;font-size:0.6rem;color:#38BDF8;font-weight:700;">'
+            f'<span class="pos-puck" style="margin:0;">{bp["pos"]}</span>{_puck_markers(seat_idx)}'
             f'<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{bp["style"]}</span></div>'
-            f'<div style="font-size:0.84rem;font-weight:800;color:#F8FAFC;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{bp["name"]}</div>'
-            f'<div style="font-size:0.74rem;color:#00F5D4;font-weight:700;margin-bottom:3px;">${seat_obj["stack"]:.2f} ({int(round(seat_obj["stack"]/0.10))} BB)</div>'
-            f'{cards_mini}{motion_tag}'
-            f'<div style="font-size:0.68rem;color:#FBBF24;margin-top:3px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{bp["last_action"]}</div>'
+            f'<div style="font-size:0.82rem;font-weight:800;color:#F8FAFC;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{bp["name"]}</div>'
+            f'<div style="font-size:0.72rem;color:#00F5D4;font-weight:700;margin-bottom:2px;">${seat_obj["stack"]:.2f} ({int(round(seat_obj["stack"]/0.10))} BB)</div>'
+            f'{eq_tag}{cards_mini}{motion_tag}'
+            f'<div class="{act_cls}" style="font-size:0.66rem;margin-top:3px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{bp["last_action"]}</div>'
             f'</div>'
         )
 
     bot_row_html = "".join(_bot_pod(i) for i in range(1, 6))
 
-    # --- Hero Seat (single slim rail on bottom of felt; no duplicate card row outside) ---
-    hero_p = in_hand_map.get(0)
-    hero_stack = float(seats[0]["stack"]) if seats else 0.0
-    hero_cards_html = render_playing_cards_html(
-        hero_p["hole"] if hero_p else [],
-        hidden=False,
-        empty_slots=2,
-        deck_theme=deck_theme,
-    )
-    hero_pos = hero_p["pos"] if hero_p else "YOU"
-    hero_action = hero_p["last_action"] if hero_p else ""
-    hero_bet = hero_p["bet"] if hero_p else 0.0
+    hero_rail_html = ""
+    if show_hero_rail:
+        hero_p = in_hand_map.get(0)
+        hero_stack = float(seats[0]["stack"]) if seats else 0.0
+        hero_cards_html = render_playing_cards_html(
+            hero_p["hole"] if hero_p else [],
+            hidden=False,
+            empty_slots=2,
+            deck_theme=deck_theme,
+            compact=compact,
+        )
+        hero_pos = hero_p["pos"] if hero_p else "YOU"
+        hero_action = hero_p["last_action"] if hero_p else ""
+        hero_bet = hero_p["bet"] if hero_p else 0.0
 
-    if hand["finished"] and (0 in winner_seats):
-        hero_badge = f'<span class="winner-chip-tag" style="margin-top:0;">🏆 +${winner_payout:.2f} SCOOPED</span>'
-        hero_pod_cls = "seat-pod-winner"
-    elif hero_p and hero_p["folded"]:
-        hero_badge = '<span class="bet-chip-tag" style="margin-top:0;opacity:0.7;">FOLDED</span>'
-        hero_pod_cls = "seat-pod-folded"
-    elif not hand["finished"] and mover_totals.get(0, 0.0) > 0:
-        hero_badge = f'<span class="chip-flight-tag" style="margin-top:0;">🪙 +${mover_totals[0]:.2f} ➔ POT</span>'
-        hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
-    elif hero_bet > 0:
-        hero_badge = f'<span class="bet-chip-tag" style="margin-top:0;">Bet ${hero_bet:.2f}</span>'
-        hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
-    else:
-        hero_badge = ""
-        hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
+        if hand["finished"] and (0 in winner_seats):
+            lbl_txt = f" • {win_label}" if win_label and win_label != "Uncontested Fold" else ""
+            hero_badge = f'<span class="winner-chip-tag" style="margin-top:0;">🏆 +${winner_payout:.2f}{lbl_txt}</span>'
+            hero_pod_cls = "seat-pod-winner"
+        elif hero_p and hero_p["folded"]:
+            hero_badge = '<span class="bet-chip-tag" style="margin-top:0;opacity:0.7;">FOLDED</span>'
+            hero_pod_cls = "seat-pod-folded"
+        elif not hand["finished"] and mover_totals.get(0, 0.0) > 0:
+            hero_badge = f'<span class="chip-flight-tag" style="margin-top:0;">🪙 +${mover_totals[0]:.2f} ➔ POT</span>'
+            hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
+        elif hero_bet > 0:
+            hero_badge = f'<span class="bet-chip-tag" style="margin-top:0;">Bet ${hero_bet:.2f}</span>'
+            hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
+        else:
+            hero_badge = ""
+            hero_pod_cls = "seat-pod-active" if turn_seat_idx == 0 else "seat-pod"
+
+        hero_eq_tag = ""
+        if 0 in all_in_eq and not (hero_p and hero_p["folded"]):
+            hero_eq_tag = f'<span class="spr-pill">EQ {all_in_eq[0]:.1f}%</span>'
+
+        hero_rail_html = (
+            f'<div style="display:flex;justify-content:center;">'
+            f'<div class="{hero_pod_cls}" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:6px 14px;border-radius:14px;max-width:760px;width:100%;">'
+            f'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;text-align:left;">'
+            f'<div style="font-size:0.68rem;color:#38BDF8;font-weight:700;letter-spacing:0.08em;">'
+            f'<span class="pos-puck">{hero_pos}</span>{_puck_markers(0)} YOUR SEAT</div>'
+            f'<div style="font-size:0.92rem;color:#00F5D4;font-weight:800;">${hero_stack:.2f} <span style="font-size:0.74rem;color:#94A3B8;">({int(round(hero_stack/0.10))} BB)</span></div>'
+            f'<div class="{_action_badge_class(hero_action)}" style="font-size:0.72rem;font-weight:700;">{hero_action}</div>'
+            f'{hero_eq_tag}{hero_badge}'
+            f'</div>'
+            f'<div style="display:flex;align-items:center;gap:6px;border:1.5px dashed {outline_col};border-radius:10px;padding:3px 8px;background:rgba(0,0,0,0.2);">'
+            f'<span style="font-size:0.58rem;color:#CBD5E1;letter-spacing:0.08em;">HOLE</span>'
+            f'{hero_cards_html}'
+            f'</div>'
+            f'</div></div>'
+        )
 
     pot_chips_svg = render_pot_chip_stack_svg(hand["pot"])
     board_slots_html = render_playing_cards_html(
-        hand["board"], hidden=False, empty_slots=5, deck_theme=deck_theme
+        hand["board"], hidden=False, empty_slots=5, deck_theme=deck_theme, compact=compact
     )
     last_log = hand["log"][-1] if hand["log"] else ""
+    spr_badge = f'<span class="spr-pill">SPR {spr_val}</span>' if spr_val is not None else ""
 
     return (
-        f'<div class="poker-room-wrap" style="padding:10px 12px;margin-bottom:8px;">'
+        f'<div class="poker-room-wrap" style="padding:9px 11px;margin-bottom:8px;">'
         f'<div class="felt-oval" style="{felt_css}">'
-        # Top rail: all 5 bot seats forced onto a single wide row (responsive on mobile)
         f'<div class="felt-bots-grid">{bot_row_html}</div>'
-        # Center rail: wide community & pot container
-        f'<div style="border:1.5px dashed {outline_col};border-radius:20px;padding:10px 18px;margin:0 auto 10px auto;width:96%;max-width:1040px;background:rgba(0,0,0,0.18);">'
-        f'<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px;margin-bottom:6px;">'
-        f'<div style="font-size:0.7rem;color:{street_color};letter-spacing:0.1em;font-weight:800;text-transform:uppercase;">'
+        f'<div style="border:1.5px dashed {outline_col};border-radius:20px;padding:8px 16px;margin:0 auto 8px auto;width:96%;max-width:1040px;background:rgba(0,0,0,0.18);">'
+        f'<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-bottom:5px;">'
+        f'<div style="font-size:0.68rem;color:{street_color};letter-spacing:0.1em;font-weight:800;text-transform:uppercase;">'
         f'{hand["street"]} • BET: ${hand["current_bet"]:.2f}</div>'
-        f'<div class="pot-pill" style="margin:0;padding:4px 14px;">{pot_chips_svg}'
-        f'<div style="text-align:left;"><div style="font-size:0.6rem;color:#94A3B8;text-transform:uppercase;">POT</div>'
-        f'<div style="font-size:1.15rem;font-weight:900;color:#F8FAFC;">${hand["pot"]:.2f} <span style="font-size:0.76rem;color:#00F5D4;">({hand["pot"]/0.10:.1f} BB)</span></div></div></div>'
+        f'<div class="pot-pill" style="margin:0;padding:4px 13px;">{pot_chips_svg}'
+        f'<div style="text-align:left;"><div style="font-size:0.58rem;color:#94A3B8;text-transform:uppercase;">POT</div>'
+        f'<div style="font-size:1.1rem;font-weight:900;color:#F8FAFC;">${hand["pot"]:.2f} <span style="font-size:0.74rem;color:#00F5D4;">({hand["pot"]/0.10:.1f} BB)</span></div></div></div>'
+        f'{spr_badge}'
         f'</div>'
         f'{board_slots_html}'
-        f'<div style="font-size:0.72rem;color:#CBD5E1;margin-top:6px;background:rgba(5,8,15,0.62);display:inline-block;padding:2px 10px;border-radius:999px;">{last_log}</div>'
+        f'<div style="font-size:0.7rem;color:#CBD5E1;margin-top:5px;background:rgba(5,8,15,0.62);display:inline-block;padding:2px 10px;border-radius:999px;">{last_log}</div>'
         f'</div>'
-        # Bottom rail: single compact horizontal hero seat with outlined hole cards
-        f'<div style="display:flex;justify-content:center;">'
-        f'<div class="{hero_pod_cls}" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:6px 16px;border-radius:14px;max-width:760px;width:100%;">'
-        f'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;text-align:left;">'
-        f'<div style="font-size:0.68rem;color:#38BDF8;font-weight:700;letter-spacing:0.08em;">'
-        f'<span class="pos-puck">{hero_pos}</span>YOUR SEAT</div>'
-        f'<div style="font-size:0.95rem;color:#00F5D4;font-weight:800;">${hero_stack:.2f} <span style="font-size:0.76rem;color:#94A3B8;">({int(round(hero_stack/0.10))} BB)</span></div>'
-        f'<div style="font-size:0.72rem;color:#FBBF24;font-weight:700;">{hero_action}</div>'
-        f'{hero_badge}'
-        f'</div>'
-        f'<div style="display:flex;align-items:center;gap:6px;border:1.5px dashed {outline_col};border-radius:10px;padding:3px 8px;background:rgba(0,0,0,0.2);">'
-        f'<span style="font-size:0.58rem;color:#CBD5E1;letter-spacing:0.08em;">HOLE</span>'
-        f'{hero_cards_html}'
-        f'</div>'
-        f'</div></div>'
+        f'{hero_rail_html}'
         f'</div></div>'
     )
 
 
-def build_starting_hand_matrix_html() -> str:
+def build_starting_hand_matrix_html(range_mode: str = "RFI (Open Raise)") -> str:
     ranks = ["A", "K", "Q", "J", "T", "9", "8", "7", "6", "5", "4", "3", "2"]
-    premium = {"AA", "KK", "QQ", "JJ", "TT", "AKs", "AQs", "AJs", "KQs", "AKo", "AQo"}
-    strong = {"99", "88", "77", "ATs", "KJs", "KTs", "QJs", "QTs", "JTs", "AJo", "KQo"}
-    playable = {
-        "66", "55", "44", "33", "22", "A9s", "A8s", "A7s", "A6s", "A5s", "A4s", "A3s", "A2s",
-        "K9s", "Q9s", "J9s", "T9s", "98s", "87s", "76s", "65s", "54s", "ATo", "KJo", "QJo", "JTo",
-    }
+    if range_mode == "Facing a Raise (Call / 3-Bet)":
+        premium = {"AA", "KK", "QQ", "JJ", "AKs", "AKo"}
+        strong = {"TT", "99", "AQs", "AJs", "KQs", "AQo"}
+        playable = {"88", "77", "66", "ATs", "KJs", "QJs", "JTs", "T9s", "A5s", "A4s"}
+    elif range_mode == "BB Defense":
+        premium = {"AA", "KK", "QQ", "JJ", "TT", "AKs", "AQs", "AKo"}
+        strong = {"99", "88", "77", "AJs", "ATs", "KQs", "KJs", "QJs", "JTs", "AQo", "KQo"}
+        playable = {
+            "66", "55", "44", "33", "22", "A9s", "A8s", "A7s", "A6s", "A5s", "A4s", "A3s", "A2s",
+            "KTs", "K9s", "QTs", "Q9s", "J9s", "T9s", "98s", "87s", "76s", "65s", "54s",
+            "AJo", "ATo", "KJo", "QJo", "JTo",
+        }
+    else:
+        premium = {"AA", "KK", "QQ", "JJ", "TT", "AKs", "AQs", "AJs", "KQs", "AKo", "AQo"}
+        strong = {"99", "88", "77", "ATs", "KJs", "KTs", "QJs", "QTs", "JTs", "AJo", "KQo"}
+        playable = {
+            "66", "55", "44", "33", "22", "A9s", "A8s", "A7s", "A6s", "A5s", "A4s", "A3s", "A2s",
+            "K9s", "Q9s", "J9s", "T9s", "98s", "87s", "76s", "65s", "54s", "ATo", "KJo", "QJo", "JTo",
+        }
 
     html = '<div style="overflow-x:auto;"><table style="border-collapse:collapse;width:100%;font-family:monospace;font-size:0.78rem;text-align:center;">'
     for r_i, r1 in enumerate(ranks):
@@ -1055,21 +770,13 @@ def build_bankroll_chart(ledger_df: pd.DataFrame):
     for idx, p in enumerate(ROSTER):
         sub = prog_df[prog_df["Player"] == p]
         fig.add_trace(go.Scatter(
-            x=sub["Stage"],
-            y=sub["Bankroll"],
-            mode="lines+markers",
-            name=p,
-            line=dict(color=neon_palette[idx % len(neon_palette)], width=3),
-            marker=dict(size=8),
+            x=sub["Stage"], y=sub["Bankroll"], mode="lines+markers", name=p,
+            line=dict(color=neon_palette[idx % len(neon_palette)], width=3), marker=dict(size=8),
         ))
     fig.add_hline(y=100.0, line_dash="dash", line_color="#64748B", annotation_text="Starting $100")
     fig.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(17,24,39,0.65)",
-        font=dict(color="#E2E8F0"),
-        yaxis_title="Virtual Bankroll ($)",
-        xaxis_title="Session",
-        height=360,
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(17,24,39,0.65)", font=dict(color="#E2E8F0"),
+        yaxis_title="Virtual Bankroll ($)", xaxis_title="Session", height=360,
         margin=dict(l=20, r=20, t=20, b=20),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
@@ -1084,21 +791,11 @@ def build_swing_boxplot(ledger_df: pd.DataFrame):
     for idx, p in enumerate(ROSTER):
         p_nets = ledger_df[ledger_df["Player"] == p]["Net"].tolist()
         if p_nets:
-            fig_box.add_trace(go.Box(
-                y=p_nets,
-                name=p,
-                marker_color=neon_palette[idx % len(neon_palette)],
-                boxmean=True,
-            ))
+            fig_box.add_trace(go.Box(y=p_nets, name=p, marker_color=neon_palette[idx % len(neon_palette)], boxmean=True))
     fig_box.add_hline(y=0.0, line_dash="dash", line_color="#64748B")
     fig_box.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(17,24,39,0.65)",
-        font=dict(color="#E2E8F0"),
-        yaxis_title="Session Net ($)",
-        height=320,
-        margin=dict(l=15, r=15, t=15, b=15),
-        showlegend=False,
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(17,24,39,0.65)", font=dict(color="#E2E8F0"),
+        yaxis_title="Session Net ($)", height=320, margin=dict(l=15, r=15, t=15, b=15), showlegend=False,
     )
     return fig_box
 
@@ -1111,21 +808,13 @@ def build_rivalry_heatmap(ledger_df: pd.DataFrame):
         return None
     corr_mat = piv_net.corr().fillna(0.0).round(2)
     fig_hm = go.Figure(data=go.Heatmap(
-        z=corr_mat.values,
-        x=ROSTER,
-        y=ROSTER,
+        z=corr_mat.values, x=ROSTER, y=ROSTER,
         colorscale=[[0.0, "#F472B6"], [0.5, "#1E293B"], [1.0, "#00F5D4"]],
-        zmin=-1.0,
-        zmax=1.0,
-        text=corr_mat.values,
-        texttemplate="%{text}",
+        zmin=-1.0, zmax=1.0, text=corr_mat.values, texttemplate="%{text}",
     ))
     fig_hm.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(17,24,39,0.65)",
-        font=dict(color="#E2E8F0"),
-        height=320,
-        margin=dict(l=15, r=15, t=15, b=15),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(17,24,39,0.65)", font=dict(color="#E2E8F0"),
+        height=320, margin=dict(l=15, r=15, t=15, b=15),
     )
     return fig_hm
 
@@ -1138,24 +827,12 @@ def build_ai_career_chart(view_ai_df: pd.DataFrame):
     trend_df["Cum Net ($)"] = trend_df["Net ($)"].cumsum().round(2)
 
     fig_ai = make_subplots(specs=[[{"secondary_y": True}]])
-    fig_ai.add_trace(
-        go.Scatter(x=trend_df["Run #"], y=trend_df["Cum Net ($)"], name="Cumulative Net ($)", mode="lines+markers", line=dict(color="#00F5D4", width=3)),
-        secondary_y=False,
-    )
-    fig_ai.add_trace(
-        go.Scatter(x=trend_df["Run #"], y=trend_df["VPIP %"], name="VPIP %", mode="lines+markers", line=dict(color="#F472B6", width=2, dash="dot")),
-        secondary_y=True,
-    )
-    fig_ai.add_trace(
-        go.Scatter(x=trend_df["Run #"], y=trend_df["PFR %"], name="PFR %", mode="lines+markers", line=dict(color="#38BDF8", width=2, dash="dash")),
-        secondary_y=True,
-    )
+    fig_ai.add_trace(go.Scatter(x=trend_df["Run #"], y=trend_df["Cum Net ($)"], name="Cumulative Net ($)", mode="lines+markers", line=dict(color="#00F5D4", width=3)), secondary_y=False)
+    fig_ai.add_trace(go.Scatter(x=trend_df["Run #"], y=trend_df["VPIP %"], name="VPIP %", mode="lines+markers", line=dict(color="#F472B6", width=2, dash="dot")), secondary_y=True)
+    fig_ai.add_trace(go.Scatter(x=trend_df["Run #"], y=trend_df["PFR %"], name="PFR %", mode="lines+markers", line=dict(color="#38BDF8", width=2, dash="dash")), secondary_y=True)
     fig_ai.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(17,24,39,0.65)",
-        font=dict(color="#E2E8F0"),
-        height=300,
-        margin=dict(l=15, r=15, t=20, b=15),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(17,24,39,0.65)", font=dict(color="#E2E8F0"),
+        height=300, margin=dict(l=15, r=15, t=20, b=15),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
     fig_ai.update_yaxes(title_text="Cumulative Net ($)", secondary_y=False)
