@@ -11,6 +11,7 @@ except ImportError:
 from league_data import ROSTER, STARTING_BANKROLL
 
 CARD_THEMES = {
+    # --- Originals (4) ---
     "Neon Royale": {
         "back": "#10152B",
         "back_primary": "#00F5D4",
@@ -55,6 +56,7 @@ CARD_THEMES = {
         "accent": "#6D28D9",
         "suits": {"s": "#172033", "h": "#DB2777", "d": "#7C3AED", "c": "#0891B2"},
     },
+    # --- Dark / Shadow / Mystery / Light ---
     "Obsidian Shadow": {
         "back": "#090B10",
         "back_primary": "#334155",
@@ -88,6 +90,7 @@ CARD_THEMES = {
         "accent": "#1E293B",
         "suits": {"s": "#0F172A", "h": "#C81E1E", "d": "#C81E1E", "c": "#0F172A"},
     },
+    # --- Classic, Matte & Muted (18 more = 25 total) ---
     "Crimson Bicycle": {
         "back": "#450A0A",
         "back_primary": "#FCA5A5",
@@ -176,71 +179,221 @@ CARD_THEMES = {
         "accent": "#713F12",
         "suits": {"s": "#1C1917", "h": "#B91C1C", "d": "#B45309", "c": "#14532D"},
     },
+    "Matte Charcoal": {
+        "back": "#27272A",
+        "back_primary": "#A1A1AA",
+        "back_secondary": "#52525B",
+        "pattern": '<path d="M0 10H20" stroke="{primary}" stroke-width="0.8" opacity="0.5"/><path d="M10 0V20" stroke="{secondary}" stroke-width="0.8" opacity="0.7"/>',
+        "face": "#FAFAFA",
+        "panel": "#E4E4E7",
+        "border": "#52525B",
+        "accent": "#27272A",
+        "suits": {"s": "#18181B", "h": "#991B1B", "d": "#991B1B", "c": "#18181B"},
+    },
+    "Parchment Vintage": {
+        "back": "#5C4738",
+        "back_primary": "#E7D5BA",
+        "back_secondary": "#B6966F",
+        "pattern": '<rect x="2" y="2" width="16" height="16" fill="none" stroke="{primary}" stroke-width="0.9"/><circle cx="10" cy="10" r="3" fill="{secondary}" opacity="0.65"/>',
+        "face": "#F7F1E3",
+        "panel": "#EAE0CC",
+        "border": "#A89070",
+        "accent": "#6E473B",
+        "suits": {"s": "#2C241E", "h": "#8E2B2B", "d": "#8E2B2B", "c": "#2C241E"},
+    },
+    "Forest Plaid": {
+        "back": "#1D3528",
+        "back_primary": "#8FB996",
+        "back_secondary": "#D6C5A3",
+        "pattern": '<path d="M0 5H20M0 15H20M5 0V20M15 0V20" stroke="{primary}" stroke-width="0.9" opacity="0.6"/><path d="M0 10H20M10 0V20" stroke="{secondary}" stroke-width="0.5" opacity="0.5"/>',
+        "face": "#F6F7F2",
+        "panel": "#E3EAE0",
+        "border": "#3A5A40",
+        "accent": "#2D4A35",
+        "suits": {"s": "#1B2A20", "h": "#8F2D2D", "d": "#8F2D2D", "c": "#1B2A20"},
+    },
+    "Slate Linen": {
+        "back": "#334155",
+        "back_primary": "#CBD5E1",
+        "back_secondary": "#64748B",
+        "pattern": '<path d="M0 4H20M0 12H20M4 0V20M12 0V20" stroke="{primary}" stroke-width="0.5" opacity="0.4"/><circle cx="8" cy="8" r="1.5" fill="{secondary}"/>',
+        "face": "#F8FAFC",
+        "panel": "#E2E8F0",
+        "border": "#64748B",
+        "accent": "#334155",
+        "suits": {"s": "#1E293B", "h": "#9F1239", "d": "#9F1239", "c": "#1E293B"},
+    },
+    "Mahogany Library": {
+        "back": "#3A1F1B",
+        "back_primary": "#D4B483",
+        "back_secondary": "#8C5E47",
+        "pattern": '<path d="M0 10L10 0L20 10L10 20Z" fill="none" stroke="{primary}" stroke-width="0.9"/><path d="M5 10L10 5L15 10L10 15Z" fill="none" stroke="{secondary}" stroke-width="0.8"/>',
+        "face": "#FAF6F0",
+        "panel": "#EFE7DA",
+        "border": "#8C5E47",
+        "accent": "#5C2A24",
+        "suits": {"s": "#241917", "h": "#8B2626", "d": "#8B2626", "c": "#241917"},
+    },
+    "Warm Espresso": {
+        "back": "#2C1E18",
+        "back_primary": "#C7B299",
+        "back_secondary": "#7A5C43",
+        "pattern": '<circle cx="10" cy="10" r="6" fill="none" stroke="{primary}" stroke-width="0.9"/><circle cx="10" cy="10" r="2" fill="{secondary}"/>',
+        "face": "#FAF7F2",
+        "panel": "#EFE9DF",
+        "border": "#7A5C43",
+        "accent": "#4E3629",
+        "suits": {"s": "#231915", "h": "#9B2C2C", "d": "#9B2C2C", "c": "#231915"},
+    },
+    "Muted Sage": {
+        "back": "#4A5D4E",
+        "back_primary": "#DCE3D9",
+        "back_secondary": "#8DA392",
+        "pattern": '<path d="M0 20L20 0M-10 10L10 -10M10 30L30 10" stroke="{primary}" stroke-width="0.8" opacity="0.6"/><circle cx="10" cy="10" r="2" fill="{secondary}"/>',
+        "face": "#F7F9F6",
+        "panel": "#E6ECE4",
+        "border": "#6B806F",
+        "accent": "#3C4E40",
+        "suits": {"s": "#1F2922", "h": "#993333", "d": "#993333", "c": "#1F2922"},
+    },
+    "Dusty Navy": {
+        "back": "#223042",
+        "back_primary": "#B8C7D9",
+        "back_secondary": "#637A96",
+        "pattern": '<rect x="4" y="4" width="12" height="12" fill="none" stroke="{primary}" stroke-width="0.9"/><path d="M4 4L16 16M16 4L4 16" stroke="{secondary}" stroke-width="0.7"/>',
+        "face": "#F7F9FC",
+        "panel": "#E6ECF2",
+        "border": "#526882",
+        "accent": "#223042",
+        "suits": {"s": "#16202C", "h": "#9E2A2B", "d": "#9E2A2B", "c": "#16202C"},
+    },
+    "Sandstone": {
+        "back": "#8C7B65",
+        "back_primary": "#F2E9DC",
+        "back_secondary": "#5E503F",
+        "pattern": '<path d="M0 10L10 2L20 10L10 18Z" fill="none" stroke="{primary}" stroke-width="1"/><circle cx="10" cy="10" r="1.5" fill="{secondary}"/>',
+        "face": "#FCF9F4",
+        "panel": "#F0E9DC",
+        "border": "#A89882",
+        "accent": "#5E503F",
+        "suits": {"s": "#2C2620", "h": "#9E2A2B", "d": "#9E2A2B", "c": "#2C2620"},
+    },
+    "Pewter Herringbone": {
+        "back": "#3F444B",
+        "back_primary": "#C5CBD3",
+        "back_secondary": "#6B7280",
+        "pattern": '<path d="M0 5L10 15L20 5M0 15L10 25L20 15M0 -5L10 5L20 -5" fill="none" stroke="{primary}" stroke-width="0.85" opacity="0.6"/>',
+        "face": "#F8F9FA",
+        "panel": "#E5E7EB",
+        "border": "#6B7280",
+        "accent": "#374151",
+        "suits": {"s": "#111827", "h": "#991B1B", "d": "#991B1B", "c": "#111827"},
+    },
 }
 
 FELT_THEMES = {
+    # --- Originals (4) ---
     "Emerald Room": {
         "center": "#065F46", "mid": "#064E3B", "edge": "#022C22",
-        "rim": "#1E293B", "glow": "#00F5D4", "pattern": "none",
+        "rim": "#1E293B", "glow": "#00F5D4",
     },
     "Blue Lounge": {
         "center": "#1D4ED8", "mid": "#1E3A8A", "edge": "#172554",
-        "rim": "#172033", "glow": "#60A5FA", "pattern": "none",
+        "rim": "#172033", "glow": "#60A5FA",
     },
     "Crimson Club": {
         "center": "#991B1B", "mid": "#7F1D1D", "edge": "#450A0A",
-        "rim": "#29202A", "glow": "#FB7185", "pattern": "none",
+        "rim": "#29202A", "glow": "#FB7185",
     },
     "Violet Night": {
         "center": "#6D28D9", "mid": "#4C1D95", "edge": "#2E1065",
-        "rim": "#241B37", "glow": "#C084FC", "pattern": "none",
+        "rim": "#241B37", "glow": "#C084FC",
     },
+    # --- Black / Shadow / Obsidian / Mystery / White ---
     "Obsidian Shadow": {
-        "center": "#1E2430", "mid": "#11151E", "edge": "#06080D",
-        "rim": "#0F172A", "glow": "#94A3B8", "pattern": "none",
+        "center": "#252B36", "mid": "#151921", "edge": "#090B0F",
+        "rim": "#334155", "glow": "#64748B",
     },
-    "Shadow Carbon": {
-        "center": "#262B36", "mid": "#141820", "edge": "#07090D",
-        "rim": "#334155", "glow": "#E2E8F0",
-        "pattern": "repeating-linear-gradient(45deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 8px), ",
+    "Pure Black": {
+        "center": "#1F1F23", "mid": "#111114", "edge": "#050507",
+        "rim": "#27272A", "glow": "#52525B",
+    },
+    "Shadow Slate": {
+        "center": "#333A46", "mid": "#20252E", "edge": "#101318",
+        "rim": "#1E293B", "glow": "#94A3B8",
     },
     "Mystery Veil": {
-        "center": "#3B0764", "mid": "#1E1038", "edge": "#090414",
-        "rim": "#2E1065", "glow": "#C084FC",
-        "pattern": "radial-gradient(circle at 75% 25%, rgba(56,189,248,0.16), transparent 45%), ",
+        "center": "#3B1D5E", "mid": "#22103A", "edge": "#0D0618",
+        "rim": "#2E1065", "glow": "#A78BFA",
     },
-    "Phantom Smoke": {
-        "center": "#2D2340", "mid": "#171324", "edge": "#090710",
-        "rim": "#3F3A52", "glow": "#A78BFA", "pattern": "none",
+    "Phantom Plum": {
+        "center": "#3A223B", "mid": "#241426", "edge": "#110912",
+        "rim": "#2D1E2E", "glow": "#C084FC",
     },
-    "Ivory Pure": {
-        "center": "#FFFFFF", "mid": "#F1F5F9", "edge": "#CBD5E1",
-        "rim": "#475569", "glow": "#0F172A", "pattern": "none",
+    "Pure Ivory White": {
+        "center": "#FFFFFF", "mid": "#EAECEF", "edge": "#CBD2D9",
+        "rim": "#475569", "glow": "#94A3B8",
     },
-    "Alabaster Felt": {
-        "center": "#FFFDF7", "mid": "#F5EFE2", "edge": "#DFD5C0",
-        "rim": "#78716C", "glow": "#D4AF37", "pattern": "none",
+    "Alabaster Cream": {
+        "center": "#FAF6EE", "mid": "#EAE1D0", "edge": "#CFC2AC",
+        "rim": "#5C4738", "glow": "#B8A382",
     },
-    "Teal Lagoon": {
-        "center": "#0F766E", "mid": "#115E59", "edge": "#042F2E",
-        "rim": "#134E4A", "glow": "#2DD4BF", "pattern": "none",
+    # --- Classic, Muted & Non-Neon (14 more = 25 total) ---
+    "Classic Casino Green": {
+        "center": "#2D6A4F", "mid": "#1B4332", "edge": "#0F291E",
+        "rim": "#3B281B", "glow": "#52796F",
     },
-    "Burgundy Lounge": {
-        "center": "#7F1D36", "mid": "#500724", "edge": "#260311",
-        "rim": "#3B0A1E", "glow": "#FDA4AF", "pattern": "none",
+    "Muted Sage Green": {
+        "center": "#52695A", "mid": "#3B4D42", "edge": "#25312A",
+        "rim": "#2C241E", "glow": "#84A98C",
     },
     "Forest Baize": {
         "center": "#2D5A43", "mid": "#1B3B2B", "edge": "#0B1D14",
-        "rim": "#292524", "glow": "#86EFAC", "pattern": "none",
+        "rim": "#292524", "glow": "#4F775E",
     },
-    "Royal Gold Felt": {
-        "center": "#855E14", "mid": "#573C0A", "edge": "#261803",
-        "rim": "#292524", "glow": "#FDE047", "pattern": "none",
+    "Teal Lagoon": {
+        "center": "#135D66", "mid": "#0D4249", "edge": "#07262B",
+        "rim": "#1E293B", "glow": "#38A3A5",
     },
-    "Midnight Check": {
-        "center": "#172554", "mid": "#0F172A", "edge": "#050811",
-        "rim": "#1E3A8A", "glow": "#38BDF8",
-        "pattern": "repeating-linear-gradient(90deg, rgba(148,163,184,0.05) 0px, rgba(148,163,184,0.05) 1px, transparent 1px, transparent 22px), ",
+    "Dusty Steel Blue": {
+        "center": "#3B526B", "mid": "#27384A", "edge": "#16212C",
+        "rim": "#1E293B", "glow": "#6E859E",
+    },
+    "Midnight Navy": {
+        "center": "#1B2E4B", "mid": "#122036", "edge": "#091220",
+        "rim": "#2C3E50", "glow": "#4B6B94",
+    },
+    "Burgundy Lounge": {
+        "center": "#6E2334", "mid": "#4A1622", "edge": "#280B12",
+        "rim": "#2D1E17", "glow": "#9E4F5E",
+    },
+    "Oxblood Velvet": {
+        "center": "#5C1E22", "mid": "#3D1316", "edge": "#21090B",
+        "rim": "#2C1E18", "glow": "#8A4A4F",
+    },
+    "Charcoal Wool": {
+        "center": "#4A4E54", "mid": "#32363B", "edge": "#1E2024",
+        "rim": "#18181B", "glow": "#71717A",
+    },
+    "Warm Taupe": {
+        "center": "#7A6F63", "mid": "#595047", "edge": "#38322C",
+        "rim": "#2C241E", "glow": "#A89B8C",
+    },
+    "Espresso Roast": {
+        "center": "#4E3629", "mid": "#36241B", "edge": "#1F140E",
+        "rim": "#271B14", "glow": "#8C6D58",
+    },
+    "Mahogany Parlor": {
+        "center": "#5A3229", "mid": "#3E211B", "edge": "#24120F",
+        "rim": "#291D1A", "glow": "#946254",
+    },
+    "Desert Sand": {
+        "center": "#A38E72", "mid": "#7D6B53", "edge": "#524535",
+        "rim": "#3B2F23", "glow": "#C4B094",
+    },
+    "Antique Brass": {
+        "center": "#7D632B", "mid": "#57441C", "edge": "#33270E",
+        "rim": "#292218", "glow": "#B59751",
     },
 }
 
@@ -614,19 +767,17 @@ def render_playing_cards_html(
     theme = CARD_THEMES.get(deck_theme, CARD_THEMES["Neon Royale"])
     suit_symbols = {"s": "♠", "h": "♥", "d": "♦", "c": "♣"}
     rank_labels = {14: "A", 13: "K", 12: "Q", 11: "J", 10: "10"}
-    theme_slug = "".join(ch for ch in deck_theme.lower() if ch.isalnum()) or "deck"
 
     svgs = []
-    for idx, c in enumerate(cards):
+    for c in cards:
         if hidden:
-            pat_id = f"backPattern_{theme_slug}_{idx}"
             svgs.append(
                 '<svg width="48" height="68" viewBox="0 0 60 84" style="margin:0 2px;">'
                 f'<rect x="2" y="2" width="56" height="80" rx="7" fill="{theme["back"]}" stroke="{theme["back_primary"]}" stroke-width="2"/>'
-                f'<defs><pattern id="{pat_id}" width="20" height="20" patternUnits="userSpaceOnUse">'
+                '<defs><pattern id="backPattern" width="20" height="20" patternUnits="userSpaceOnUse">'
                 f'{theme["pattern"].format(primary=theme["back_primary"], secondary=theme["back_secondary"])}'
                 '</pattern></defs>'
-                f'<rect x="7" y="7" width="46" height="70" rx="4" fill="url(#{pat_id})" '
+                '<rect x="7" y="7" width="46" height="70" rx="4" fill="url(#backPattern)" '
                 f'stroke="{theme["back_secondary"]}" stroke-width="1.2"/>'
                 f'<text x="30" y="48" text-anchor="middle" fill="{theme["back_primary"]}" '
                 'font-size="16" font-family="sans-serif">♠</text></svg>'
@@ -685,10 +836,9 @@ def render_neon_poker_table_html(
 ) -> str:
     """Renders the 6-max Neon Felt Table with directional chip-flight badges and winner pot scoop highlights."""
     felt_style = FELT_THEMES.get(felt_theme, FELT_THEMES["Emerald Room"])
-    is_light_felt = felt_theme in ("Ivory Pure", "Alabaster Felt")
-    street_color = "#1E293B" if is_light_felt else "#A7F3D0"
+    street_color = "#1E293B" if felt_theme in ("Pure Ivory White", "Alabaster Cream") else "#A7F3D0"
     felt_css = (
-        f'background:{felt_style["pattern"]}radial-gradient(ellipse at center, {felt_style["center"]} 0%, '
+        f'background:radial-gradient(ellipse at center, {felt_style["center"]} 0%, '
         f'{felt_style["mid"]} 52%, {felt_style["edge"]} 100%);'
         f'border-color:{felt_style["rim"]};outline-color:{felt_style["glow"]};'
         f'box-shadow:inset 0 0 40px rgba(0,0,0,0.65), 0 0 28px {felt_style["glow"]}33;'
@@ -778,7 +928,7 @@ def render_neon_poker_table_html(
         f'<div style="font-size:1.35rem;font-weight:900;color:#F8FAFC;">${hand["pot"]:.2f} <span style="font-size:0.85rem;color:#00F5D4;">({hand["pot"]/0.10:.1f} BB)</span></div></div></div><br>'
         f'{hero_motion_banner}'
         f'{board_slots_html}'
-        f'<div style="font-size:0.78rem;color:#CBD5E1;margin-top:10px;background:rgba(5,8,15,0.68);display:inline-block;padding:4px 12px;border-radius:999px;">{last_log}</div>'
+        f'<div style="font-size:0.78rem;color:#CBD5E1;margin-top:10px;background:rgba(5,8,15,0.55);display:inline-block;padding:4px 12px;border-radius:999px;">{last_log}</div>'
         f'</div></div>'
     )
 
