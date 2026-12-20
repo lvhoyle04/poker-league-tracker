@@ -203,10 +203,13 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
         if rc2.button("Next ▶", use_container_width=True, disabled=cur_r_idx >= len(replay_hist) - 1, key="rep_next"):
             st.session_state.sim_replay_idx = cur_r_idx + 1
             st.rerun(scope="fragment")
-        sel_r = rc3.slider("Replay Hand", 1, len(replay_hist), cur_r_idx + 1, key="rep_slider") - 1
-        if sel_r != cur_r_idx:
-            st.session_state.sim_replay_idx = sel_r
-            st.rerun(scope="fragment")
+        if len(replay_hist) > 1:
+            sel_r = rc3.slider("Replay Hand", 1, len(replay_hist), cur_r_idx + 1, key="rep_slider") - 1
+            if sel_r != cur_r_idx:
+                st.session_state.sim_replay_idx = sel_r
+                st.rerun(scope="fragment")
+        else:
+            rc3.caption("Replay Hand: 1 / 1")
         if rc4.button("Live Table", use_container_width=True, disabled=(hand is None), key="rep_live"):
             st.session_state.sim_replay_idx = -1
             st.rerun(scope="fragment")
