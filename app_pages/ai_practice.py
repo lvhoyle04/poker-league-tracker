@@ -242,19 +242,29 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
         sound_event = f'{st.session_state.sim_hand_num}:{len(display_hand.get("log", []))}:{display_hand.get("log", [""])[-1]}'
 
         if display_hand["finished"]:
-            st.success(display_hand["result_banner"])
-            if display_hand.get("hero_key_spot"):
-                st.markdown(f'<div class="coach-card"><strong>🔍 Check My Spot:</strong> {display_hand["hero_key_spot"]}</div>', unsafe_allow_html=True)
-            if display_hand.get("hero_grades"):
-                grades_html = "<br>".join(display_hand["hero_grades"])
-                st.markdown(f'<div class="grade-card"><div class="hud-label">📋 HAND DECISION REPORT CARD</div><div style="font-size:0.9rem;color:#E2E8F0;margin-top:4px;">{grades_html}</div></div>', unsafe_allow_html=True)
-            if not viewing_replay and not st.session_state.get("sim_game_over"):
+            b_col1, b_col2 = st.columns([2.2, 1.0])
+            b_col1.success(display_hand["result_banner"])
+            if viewing_replay:
+                if b_col2.button("Return to Live Table", use_container_width=True, key="next_hand_live_bottom"):
+                    st.session_state.sim_replay_idx = -1
+                    st.rerun(scope="fragment")
+            elif not st.session_state.get("sim_game_over"):
                 if auto_deal:
                     start_new_sim_hand()
                     st.rerun(scope="fragment")
-                elif st.button("Deal Next Hand ▶️", type="primary", use_container_width=True, key="next_hand_bottom"):
+                elif b_col2.button("Deal Next Hand ▶️", type="primary", use_container_width=True, key="next_hand_bottom"):
                     start_new_sim_hand()
                     st.rerun(scope="fragment")
+            else:
+                b_col2.button("Hand Complete", disabled=True, use_container_width=True, key="next_hand_done")
+
+            if display_hand.get("hero_key_spot") or display_hand.get("hero_grades"):
+                with st.expander("🔍 Check My Spot & Decision Report Card", expanded=False):
+                    if display_hand.get("hero_key_spot"):
+                        st.markdown(f'<div class="coach-card"><strong>🔍 Check My Spot:</strong> {display_hand["hero_key_spot"]}</div>', unsafe_allow_html=True)
+                    if display_hand.get("hero_grades"):
+                        grades_html = "<br>".join(display_hand["hero_grades"])
+                        st.markdown(f'<div class="grade-card"><div class="hud-label">📋 HAND DECISION REPORT CARD</div><div style="font-size:0.9rem;color:#E2E8F0;margin-top:4px;">{grades_html}</div></div>', unsafe_allow_html=True)
 
         hero_p = next((p for p in display_hand["players"] if p["is_hero"]), None)
         if hero_p and not viewing_replay:
