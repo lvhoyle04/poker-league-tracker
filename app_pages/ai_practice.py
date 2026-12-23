@@ -126,6 +126,7 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
 
     deal_lbl = "Start & Deal 🃏" if not hand else ("Next Hand ▶️" if hand["finished"] else "Re-Deal")
     if cfg_c6.button(deal_lbl, type="primary", use_container_width=True, disabled=bool(st.session_state.get("sim_game_over"))):
+        st.session_state.sim_replay_idx = -1
         start_new_sim_hand()
         st.rerun(scope="fragment")
 
@@ -244,15 +245,13 @@ def _render_ai_table_fragment(conn, user: str, stats_df: pd.DataFrame, user_ai_d
         if display_hand["finished"]:
             b_col1, b_col2 = st.columns([2.2, 1.0])
             b_col1.success(display_hand["result_banner"])
-            if viewing_replay:
-                if b_col2.button("Return to Live Table", use_container_width=True, key="next_hand_live_bottom"):
+            if not st.session_state.get("sim_game_over"):
+                if auto_deal and not viewing_replay:
                     st.session_state.sim_replay_idx = -1
-                    st.rerun(scope="fragment")
-            elif not st.session_state.get("sim_game_over"):
-                if auto_deal:
                     start_new_sim_hand()
                     st.rerun(scope="fragment")
                 elif b_col2.button("Deal Next Hand ▶️", type="primary", use_container_width=True, key="next_hand_bottom"):
+                    st.session_state.sim_replay_idx = -1
                     start_new_sim_hand()
                     st.rerun(scope="fragment")
             else:
